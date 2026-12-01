@@ -5,6 +5,8 @@ import com.hospital.scheduling.core.gateway.PatientGateway;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 @Component
@@ -43,6 +45,12 @@ public class PatientJpaGateway implements PatientGateway {
     @Transactional(readOnly = true)
     public boolean existsById(Long id) {
         return repository.existsById(id);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Patient> findAllByIds(Collection<Long> ids) {
+        return repository.findAllById(ids).stream().map(PatientJpaGateway::toDomain).toList();
     }
 
     @Override
