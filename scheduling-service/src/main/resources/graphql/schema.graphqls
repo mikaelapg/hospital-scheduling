@@ -1,0 +1,59 @@
+"""
+Consultas do hospital. Toda requisição exige autenticação básica (login e senha).
+Datas e horas seguem o formato ISO-8601 sem fuso, no horário de Brasília: 2026-12-10T14:30.
+"""
+type Query {
+    """
+    Histórico de consultas de um paciente, em ordem de data.
+
+    - Paciente: vê só as próprias. Pode omitir o patientId; se informar o de outro paciente, recebe FORBIDDEN.
+    - Médico e enfermeiro: veem o de qualquer paciente, e precisam informar o patientId.
+    """
+    patientAppointments(patientId: ID, filter: AppointmentFilter = ALL): [Appointment!]!
+
+    "Uma consulta pelo id. O paciente só vê as dele."
+    appointment(id: ID!): Appointment!
+}
+
+"Recorte do histórico."
+enum AppointmentFilter {
+    "Todas as consultas."
+    ALL
+    "Só as agendadas que ainda vão acontecer."
+    UPCOMING
+    "Só as que já passaram do horário, em qualquer situação."
+    PAST
+}
+
+enum AppointmentStatus {
+    SCHEDULED
+    COMPLETED
+    CANCELLED
+}
+
+type Appointment {
+    id: ID!
+    patient: Patient!
+    doctor: Doctor!
+    "Data e hora da consulta, por exemplo 2026-12-10T14:30."
+    scheduledAt: String!
+    reason: String
+    status: AppointmentStatus!
+    "Anotações do atendimento. Existem só nas consultas realizadas (COMPLETED)."
+    clinicalNotes: String
+}
+
+type Patient {
+    id: ID!
+    name: String!
+    email: String!
+    phone: String
+}
+
+type Doctor {
+    id: ID!
+    name: String!
+    "Número e UF do conselho regional, por exemplo 123456/RS."
+    crm: String!
+    specialty: String!
+}

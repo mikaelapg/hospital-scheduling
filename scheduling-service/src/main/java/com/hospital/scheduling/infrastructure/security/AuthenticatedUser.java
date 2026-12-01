@@ -1,5 +1,6 @@
 package com.hospital.scheduling.infrastructure.security;
 
+import com.hospital.scheduling.core.application.security.CurrentUser;
 import com.hospital.scheduling.core.domain.user.Role;
 import com.hospital.scheduling.core.domain.user.UserAccount;
 import org.springframework.security.core.GrantedAuthority;
@@ -51,6 +52,11 @@ public final class AuthenticatedUser implements UserDetails {
 
     public Long getDoctorId() {
         return doctorId;
+    }
+
+    /** O mesmo usuário, do jeito que os casos de uso o recebem. */
+    public CurrentUser toCurrentUser() {
+        return new CurrentUser(id, username, role, patientId, doctorId);
     }
 
     @Override
