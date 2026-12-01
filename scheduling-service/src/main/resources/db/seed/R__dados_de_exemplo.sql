@@ -41,3 +41,38 @@ INSERT INTO users (username, password_hash, role, patient_id, created_at, update
 SELECT 'lucas.hoffmann', crypt('senha123', gen_salt('bf', 10)), 'PATIENT', id, now(), now()
 FROM patients WHERE email = 'lucas.hoffmann@email.com'
 ON CONFLICT (username) DO NOTHING;
+
+-- Consultas de exemplo, com datas relativas ao momento em que o seed roda.
+-- Mariana: uma realizada, uma cancelada, duas agendadas. Lucas: uma agendada.
+-- Cada INSERT só roda se aquela consulta (paciente + motivo) ainda não existir.
+
+INSERT INTO appointments (patient_id, doctor_id, scheduled_at, reason, status, clinical_notes, created_at, updated_at)
+SELECT p.id, d.id, date_trunc('hour', now()) - interval '30 days', 'Dor no peito ao subir escadas', 'COMPLETED',
+       'Eletrocardiograma sem alterações. Pressão 13 por 8. Solicitado teste ergométrico.', now(), now()
+FROM patients p, doctors d
+WHERE p.email = 'mariana.klein@email.com' AND d.crm = '123456/RS'
+  AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.patient_id = p.id AND a.reason = 'Dor no peito ao subir escadas');
+
+INSERT INTO appointments (patient_id, doctor_id, scheduled_at, reason, status, clinical_notes, created_at, updated_at)
+SELECT p.id, d.id, date_trunc('hour', now()) - interval '7 days', 'Check-up anual', 'CANCELLED', NULL, now(), now()
+FROM patients p, doctors d
+WHERE p.email = 'mariana.klein@email.com' AND d.crm = '234567/RS'
+  AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.patient_id = p.id AND a.reason = 'Check-up anual');
+
+INSERT INTO appointments (patient_id, doctor_id, scheduled_at, reason, status, clinical_notes, created_at, updated_at)
+SELECT p.id, d.id, date_trunc('hour', now()) + interval '5 days', 'Resultado do teste ergométrico', 'SCHEDULED', NULL, now(), now()
+FROM patients p, doctors d
+WHERE p.email = 'mariana.klein@email.com' AND d.crm = '123456/RS'
+  AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.patient_id = p.id AND a.reason = 'Resultado do teste ergométrico');
+
+INSERT INTO appointments (patient_id, doctor_id, scheduled_at, reason, status, clinical_notes, created_at, updated_at)
+SELECT p.id, d.id, date_trunc('hour', now()) + interval '20 days', 'Check-up anual remarcado', 'SCHEDULED', NULL, now(), now()
+FROM patients p, doctors d
+WHERE p.email = 'mariana.klein@email.com' AND d.crm = '234567/RS'
+  AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.patient_id = p.id AND a.reason = 'Check-up anual remarcado');
+
+INSERT INTO appointments (patient_id, doctor_id, scheduled_at, reason, status, clinical_notes, created_at, updated_at)
+SELECT p.id, d.id, date_trunc('hour', now()) + interval '3 days', 'Dor lombar', 'SCHEDULED', NULL, now(), now()
+FROM patients p, doctors d
+WHERE p.email = 'lucas.hoffmann@email.com' AND d.crm = '234567/RS'
+  AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.patient_id = p.id AND a.reason = 'Dor lombar');
