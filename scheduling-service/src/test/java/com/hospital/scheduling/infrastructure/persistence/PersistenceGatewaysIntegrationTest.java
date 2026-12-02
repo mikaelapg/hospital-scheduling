@@ -1,5 +1,6 @@
 package com.hospital.scheduling.infrastructure.persistence;
 
+import com.hospital.scheduling.core.application.exception.ScheduleConflictException;
 import com.hospital.scheduling.core.domain.appointment.Appointment;
 import com.hospital.scheduling.core.domain.appointment.AppointmentStatus;
 import com.hospital.scheduling.core.domain.doctor.Doctor;
@@ -137,7 +138,7 @@ class PersistenceGatewaysIntegrationTest {
         Patient bia = patients.save(Patient.create("Bia", "bia@email.com", null));
 
         assertThatThrownBy(() -> saveAt(bia, NOW.plusDays(1)))
-                .isInstanceOf(DataIntegrityViolationException.class);
+                .isInstanceOf(ScheduleConflictException.class);
     }
 
     @Test

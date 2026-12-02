@@ -1,8 +1,10 @@
 package com.hospital.scheduling.infrastructure.persistence.appointment;
 
+import com.hospital.scheduling.core.application.exception.ScheduleConflictException;
 import com.hospital.scheduling.core.domain.appointment.Appointment;
 import com.hospital.scheduling.core.domain.appointment.AppointmentStatus;
 import com.hospital.scheduling.core.gateway.AppointmentGateway;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -12,6 +14,9 @@ import java.util.Optional;
 
 @Component
 public class AppointmentJpaGateway implements AppointmentGateway {
+
+    /** Índice único parcial da migration V1: um médico, um horário, uma consulta agendada. */
+    static final String DOCTOR_SLOT_CONSTRAINT = "uk_appointments_doctor_slot";
 
     private final AppointmentJpaRepository repository;
 
@@ -32,7 +37,25 @@ public class AppointmentJpaGateway implements AppointmentGateway {
         entity.setReason(appointment.getReason());
         entity.setStatus(appointment.getStatus());
         entity.setClinicalNotes(appointment.getClinicalNotes());
-        return toDomain(repository.saveAndFlush(entity));
+        try {
+            return toDomain(repository.saveAndFlush(entity));
+        } catch (DataIntegrityViolationException e) {
+            // Duas requisições ao mesmo tempo podem passar pela conferência do caso de uso;
+            // o índice do banco barra a segunda, e aqui ela vira o mesmo conflito de horário.
+            if (violates(e, DOCTOR_SLOT_CONSTRAINT)) {
+                throw new ScheduleConflictException("O médico já tem uma consulta agendada nesse horário.");
+            }
+            throw e;
+        }
+    }
+
+    private static boolean violates(Throwable error, String constraint) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            if (cause.getMessage() != null && cause.getMessage().contains(constraint)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override
