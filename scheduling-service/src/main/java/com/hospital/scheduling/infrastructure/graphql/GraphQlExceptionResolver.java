@@ -2,7 +2,9 @@ package com.hospital.scheduling.infrastructure.graphql;
 
 import com.hospital.scheduling.core.application.exception.ForbiddenOperationException;
 import com.hospital.scheduling.core.application.exception.ResourceNotFoundException;
+import com.hospital.scheduling.core.application.exception.ScheduleConflictException;
 import com.hospital.scheduling.core.domain.exception.DomainValidationException;
+import graphql.ErrorClassification;
 import graphql.GraphQLError;
 import graphql.GraphqlErrorBuilder;
 import graphql.schema.DataFetchingEnvironment;
@@ -17,6 +19,7 @@ import org.springframework.stereotype.Component;
  *   <li>{@code BAD_REQUEST}: dado inválido ou regra de negócio violada.</li>
  *   <li>{@code NOT_FOUND}: registro inexistente.</li>
  *   <li>{@code FORBIDDEN}: o perfil não pode fazer a operação, ou o registro não é do usuário.</li>
+ *   <li>{@code CONFLICT}: o médico já tem consulta agendada no horário.</li>
  * </ul>
  * O {@code AccessDeniedException} do {@code @PreAuthorize} já vira {@code FORBIDDEN} pelo
  * resolver de segurança do Spring for GraphQL. Qualquer outra exceção vira
@@ -27,13 +30,15 @@ public class GraphQlExceptionResolver extends DataFetcherExceptionResolverAdapte
 
     @Override
     protected GraphQLError resolveToSingleError(Throwable ex, DataFetchingEnvironment env) {
-        ErrorType type;
+        ErrorClassification type;
         if (ex instanceof DomainValidationException) {
             type = ErrorType.BAD_REQUEST;
         } else if (ex instanceof ResourceNotFoundException) {
             type = ErrorType.NOT_FOUND;
         } else if (ex instanceof ForbiddenOperationException) {
             type = ErrorType.FORBIDDEN;
+        } else if (ex instanceof ScheduleConflictException) {
+            type = GraphQlErrorType.CONFLICT;
         } else {
             return null;
         }

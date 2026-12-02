@@ -15,6 +15,37 @@ type Query {
     appointment(id: ID!): Appointment!
 }
 
+"""
+Operações de agenda. Só médicos e enfermeiros podem fazê-las; pacientes recebem FORBIDDEN.
+Erros possíveis: BAD_REQUEST (dado inválido, data no passado, consulta que não está agendada),
+NOT_FOUND (paciente, médico ou consulta inexistente) e CONFLICT (médico já ocupado no horário).
+"""
+type Mutation {
+    "Agenda uma consulta nova."
+    scheduleAppointment(input: ScheduleAppointmentInput!): Appointment!
+
+    "Remarca uma consulta agendada. Os campos não informados continuam como estão."
+    rescheduleAppointment(id: ID!, input: RescheduleAppointmentInput!): Appointment!
+
+    "Cancela uma consulta agendada e libera o horário do médico."
+    cancelAppointment(id: ID!): Appointment!
+}
+
+input ScheduleAppointmentInput {
+    patientId: ID!
+    doctorId: ID!
+    "Data e hora no futuro, por exemplo 2026-12-10T14:30."
+    scheduledAt: String!
+    reason: String
+}
+
+input RescheduleAppointmentInput {
+    doctorId: ID
+    "Nova data e hora no futuro, por exemplo 2026-12-10T14:30."
+    scheduledAt: String
+    reason: String
+}
+
 "Recorte do histórico."
 enum AppointmentFilter {
     "Todas as consultas."
