@@ -13,6 +13,12 @@ type Query {
 
     "Uma consulta pelo id. O paciente só vê as dele."
     appointment(id: ID!): Appointment!
+
+    "Pacientes cadastrados, em ordem de nome. Só médicos e enfermeiros."
+    patients: [Patient!]!
+
+    "Médicos do hospital, em ordem de nome. Qualquer usuário autenticado."
+    doctors: [Doctor!]!
 }
 
 """
@@ -36,6 +42,31 @@ type Mutation {
 
     "Edita as anotações de uma consulta realizada (edição do histórico). Só médicos."
     updateClinicalNotes(id: ID!, clinicalNotes: String!): Appointment!
+
+    "Cadastra um paciente com a conta de acesso dele. Só médicos e enfermeiros. E-mail ou login repetido: CONFLICT."
+    createPatient(input: CreatePatientInput!): Patient!
+
+    "Cadastra um médico com a conta de acesso dele. Só médicos e enfermeiros. CRM ou login repetido: CONFLICT."
+    createDoctor(input: CreateDoctorInput!): Doctor!
+}
+
+input CreatePatientInput {
+    name: String!
+    email: String!
+    phone: String
+    "Login da conta: letras sem acento, números, ponto, hífen e sublinhado."
+    username: String!
+    "Pelo menos 8 caracteres."
+    password: String!
+}
+
+input CreateDoctorInput {
+    name: String!
+    "Número e UF do conselho regional, por exemplo 345678/RS."
+    crm: String!
+    specialty: String!
+    username: String!
+    password: String!
 }
 
 input ScheduleAppointmentInput {

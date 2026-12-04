@@ -7,9 +7,16 @@ import com.hospital.scheduling.core.application.appointment.ListPatientAppointme
 import com.hospital.scheduling.core.application.appointment.RescheduleAppointmentUseCase;
 import com.hospital.scheduling.core.application.appointment.ScheduleAppointmentUseCase;
 import com.hospital.scheduling.core.application.appointment.UpdateClinicalNotesUseCase;
+import com.hospital.scheduling.core.application.registration.ListDoctorsUseCase;
+import com.hospital.scheduling.core.application.registration.ListPatientsUseCase;
+import com.hospital.scheduling.core.application.registration.RegisterDoctorUseCase;
+import com.hospital.scheduling.core.application.registration.RegisterPatientUseCase;
 import com.hospital.scheduling.core.gateway.AppointmentGateway;
 import com.hospital.scheduling.core.gateway.DoctorGateway;
+import com.hospital.scheduling.core.gateway.PasswordHasher;
 import com.hospital.scheduling.core.gateway.PatientGateway;
+import com.hospital.scheduling.core.gateway.TransactionRunner;
+import com.hospital.scheduling.core.gateway.UserGateway;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -67,5 +74,27 @@ public class UseCaseConfig {
     @Bean
     UpdateClinicalNotesUseCase updateClinicalNotesUseCase(AppointmentGateway appointmentGateway) {
         return new UpdateClinicalNotesUseCase(appointmentGateway);
+    }
+
+    @Bean
+    RegisterPatientUseCase registerPatientUseCase(PatientGateway patientGateway, UserGateway userGateway,
+                                                  PasswordHasher passwordHasher, TransactionRunner transactionRunner) {
+        return new RegisterPatientUseCase(patientGateway, userGateway, passwordHasher, transactionRunner);
+    }
+
+    @Bean
+    RegisterDoctorUseCase registerDoctorUseCase(DoctorGateway doctorGateway, UserGateway userGateway,
+                                                PasswordHasher passwordHasher, TransactionRunner transactionRunner) {
+        return new RegisterDoctorUseCase(doctorGateway, userGateway, passwordHasher, transactionRunner);
+    }
+
+    @Bean
+    ListPatientsUseCase listPatientsUseCase(PatientGateway patientGateway) {
+        return new ListPatientsUseCase(patientGateway);
+    }
+
+    @Bean
+    ListDoctorsUseCase listDoctorsUseCase(DoctorGateway doctorGateway) {
+        return new ListDoctorsUseCase(doctorGateway);
     }
 }
