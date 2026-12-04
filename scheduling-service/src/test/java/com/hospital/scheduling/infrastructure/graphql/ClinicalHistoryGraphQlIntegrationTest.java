@@ -13,6 +13,7 @@ import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Concluir a consulta e editar as anotações pelo /graphql. Cada teste cria o próprio paciente
@@ -25,6 +26,8 @@ import java.util.UUID;
 class ClinicalHistoryGraphQlIntegrationTest {
 
     private static final String PASSWORD = "senha123";
+    /** Cada teste usa um horário diferente: a médica não pode ter duas consultas agendadas no mesmo. */
+    private static final AtomicInteger HOURS_AGO = new AtomicInteger(48);
 
     private static final String COMPLETE = """
             mutation($id: ID!, $notes: String!) {
@@ -55,9 +58,9 @@ class ClinicalHistoryGraphQlIntegrationTest {
         Long doctorId = jdbc.queryForObject("SELECT id FROM doctors WHERE crm = '123456/RS'", Long.class);
         appointmentId = jdbc.queryForObject("""
                 INSERT INTO appointments (patient_id, doctor_id, scheduled_at, reason, status, created_at, updated_at)
-                VALUES (?, ?, date_trunc('minute', now()) - interval '2 days', 'Febre', 'SCHEDULED', now(), now())
+                VALUES (?, ?, date_trunc('hour', now()) - make_interval(hours => ?), 'Febre', 'SCHEDULED', now(), now())
                 RETURNING id
-                """, Long.class, patientId, doctorId);
+                """, Long.class, patientId, doctorId, HOURS_AGO.incrementAndGet());
     }
 
     private HttpGraphQlTester as(String username) {
