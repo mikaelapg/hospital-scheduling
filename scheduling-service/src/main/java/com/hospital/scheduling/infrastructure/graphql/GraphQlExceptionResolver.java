@@ -1,5 +1,6 @@
 package com.hospital.scheduling.infrastructure.graphql;
 
+import com.hospital.scheduling.core.application.exception.DuplicateResourceException;
 import com.hospital.scheduling.core.application.exception.ForbiddenOperationException;
 import com.hospital.scheduling.core.application.exception.ResourceNotFoundException;
 import com.hospital.scheduling.core.application.exception.ScheduleConflictException;
@@ -8,6 +9,7 @@ import graphql.ErrorClassification;
 import graphql.GraphQLError;
 import graphql.GraphqlErrorBuilder;
 import graphql.schema.DataFetchingEnvironment;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.graphql.execution.DataFetcherExceptionResolverAdapter;
 import org.springframework.graphql.execution.ErrorType;
 import org.springframework.stereotype.Component;
@@ -19,7 +21,8 @@ import org.springframework.stereotype.Component;
  *   <li>{@code BAD_REQUEST}: dado inválido ou regra de negócio violada.</li>
  *   <li>{@code NOT_FOUND}: registro inexistente.</li>
  *   <li>{@code FORBIDDEN}: o perfil não pode fazer a operação, ou o registro não é do usuário.</li>
- *   <li>{@code CONFLICT}: o médico já tem consulta agendada no horário.</li>
+ *   <li>{@code CONFLICT}: o médico já tem consulta agendada no horário, ou já existe um registro
+ *       com o mesmo e-mail, CRM ou login.</li>
  * </ul>
  * O {@code AccessDeniedException} do {@code @PreAuthorize} já vira {@code FORBIDDEN} pelo
  * resolver de segurança do Spring for GraphQL. Qualquer outra exceção vira
@@ -37,8 +40,15 @@ public class GraphQlExceptionResolver extends DataFetcherExceptionResolverAdapte
             type = ErrorType.NOT_FOUND;
         } else if (ex instanceof ForbiddenOperationException) {
             type = ErrorType.FORBIDDEN;
-        } else if (ex instanceof ScheduleConflictException) {
+        } else if (ex instanceof ScheduleConflictException || ex instanceof DuplicateResourceException) {
             type = GraphQlErrorType.CONFLICT;
+        } else if (ex instanceof DataIntegrityViolationException) {
+            // Duas requisições simultâneas passaram pela conferência e o banco barrou a segunda.
+            // A mensagem do banco não vai para o cliente: ela expõe nomes de tabelas e colunas.
+            return GraphqlErrorBuilder.newError(env)
+                    .errorType(GraphQlErrorType.CONFLICT)
+                    .message("Já existe um registro com esses dados.")
+                    .build();
         } else {
             return null;
         }

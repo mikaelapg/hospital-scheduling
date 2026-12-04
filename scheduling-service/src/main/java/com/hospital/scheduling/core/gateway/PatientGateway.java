@@ -18,5 +18,8 @@ public interface PatientGateway {
     /** Busca vários de uma vez; ids que não existem são ignorados. */
     List<Patient> findAllByIds(Collection<Long> ids);
 
+    /** Todos, em ordem alfabética de nome. */
+    List<Patient> findAll();
+
     boolean existsByEmail(String email);
 }

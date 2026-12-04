@@ -2,6 +2,7 @@ package com.hospital.scheduling.infrastructure.persistence.doctor;
 
 import com.hospital.scheduling.core.domain.doctor.Doctor;
 import com.hospital.scheduling.core.gateway.DoctorGateway;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -53,6 +54,12 @@ public class DoctorJpaGateway implements DoctorGateway {
     @Transactional(readOnly = true)
     public boolean existsByCrm(String crm) {
         return repository.existsByCrm(crm);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Doctor> findAll() {
+        return repository.findAll(Sort.by("name")).stream().map(DoctorJpaGateway::toDomain).toList();
     }
 
     private static Doctor toDomain(DoctorEntity entity) {

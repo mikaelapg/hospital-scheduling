@@ -18,5 +18,8 @@ public interface DoctorGateway {
     /** Busca vários de uma vez; ids que não existem são ignorados. */
     List<Doctor> findAllByIds(Collection<Long> ids);
 
+    /** Todos, em ordem alfabética de nome. */
+    List<Doctor> findAll();
+
     boolean existsByCrm(String crm);
 }
