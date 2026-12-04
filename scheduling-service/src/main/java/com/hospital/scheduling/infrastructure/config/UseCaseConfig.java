@@ -1,10 +1,12 @@
 package com.hospital.scheduling.infrastructure.config;
 
 import com.hospital.scheduling.core.application.appointment.CancelAppointmentUseCase;
+import com.hospital.scheduling.core.application.appointment.CompleteAppointmentUseCase;
 import com.hospital.scheduling.core.application.appointment.GetAppointmentUseCase;
 import com.hospital.scheduling.core.application.appointment.ListPatientAppointmentsUseCase;
 import com.hospital.scheduling.core.application.appointment.RescheduleAppointmentUseCase;
 import com.hospital.scheduling.core.application.appointment.ScheduleAppointmentUseCase;
+import com.hospital.scheduling.core.application.appointment.UpdateClinicalNotesUseCase;
 import com.hospital.scheduling.core.gateway.AppointmentGateway;
 import com.hospital.scheduling.core.gateway.DoctorGateway;
 import com.hospital.scheduling.core.gateway.PatientGateway;
@@ -55,5 +57,15 @@ public class UseCaseConfig {
     @Bean
     CancelAppointmentUseCase cancelAppointmentUseCase(AppointmentGateway appointmentGateway) {
         return new CancelAppointmentUseCase(appointmentGateway);
+    }
+
+    @Bean
+    CompleteAppointmentUseCase completeAppointmentUseCase(AppointmentGateway appointmentGateway, Clock clock) {
+        return new CompleteAppointmentUseCase(appointmentGateway, clock);
+    }
+
+    @Bean
+    UpdateClinicalNotesUseCase updateClinicalNotesUseCase(AppointmentGateway appointmentGateway) {
+        return new UpdateClinicalNotesUseCase(appointmentGateway);
     }
 }

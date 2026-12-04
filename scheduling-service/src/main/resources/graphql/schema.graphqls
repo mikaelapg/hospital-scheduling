@@ -16,7 +16,8 @@ type Query {
 }
 
 """
-Operações de agenda. Só médicos e enfermeiros podem fazê-las; pacientes recebem FORBIDDEN.
+Operações de agenda e de histórico. Agendar, remarcar e cancelar: médicos e enfermeiros.
+Concluir a consulta e editar as anotações: só médicos. Quem não pode recebe FORBIDDEN.
 Erros possíveis: BAD_REQUEST (dado inválido, data no passado, consulta que não está agendada),
 NOT_FOUND (paciente, médico ou consulta inexistente) e CONFLICT (médico já ocupado no horário).
 """
@@ -29,6 +30,12 @@ type Mutation {
 
     "Cancela uma consulta agendada e libera o horário do médico."
     cancelAppointment(id: ID!): Appointment!
+
+    "Registra que a consulta foi realizada, com as anotações do atendimento. Só médicos; o horário já precisa ter chegado."
+    completeAppointment(id: ID!, clinicalNotes: String!): Appointment!
+
+    "Edita as anotações de uma consulta realizada (edição do histórico). Só médicos."
+    updateClinicalNotes(id: ID!, clinicalNotes: String!): Appointment!
 }
 
 input ScheduleAppointmentInput {
