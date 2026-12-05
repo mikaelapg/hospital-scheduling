@@ -3,10 +3,10 @@ package com.hospital.scheduling.infrastructure.messaging;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hospital.scheduling.support.IntegrationTestContainersConfig;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.core.AmqpAdmin;
-import org.springframework.amqp.core.AnonymousQueue;
 import org.springframework.amqp.core.BindingBuilder;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.Queue;
@@ -68,16 +68,23 @@ class OutboxRelayIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        Queue anonymous = new AnonymousQueue();
-        amqpAdmin.declareQueue(anonymous);
-        amqpAdmin.declareBinding(BindingBuilder.bind(anonymous).to(appointmentsExchange).with("appointment.#"));
-        queue = anonymous.getName();
+        // Fila comum (não exclusiva), com nome único: uma fila exclusiva some quando a conexão
+        // que a declarou é trocada, o que pode acontecer no meio do teste.
+        Queue testQueue = new Queue("test.appointments." + UUID.randomUUID(), false, false, false);
+        amqpAdmin.declareQueue(testQueue);
+        amqpAdmin.declareBinding(BindingBuilder.bind(testQueue).to(appointmentsExchange).with("appointment.#"));
+        queue = testQueue.getName();
 
         patientId = jdbc.queryForObject("""
                 INSERT INTO patients (name, email, phone, created_at, updated_at)
                 VALUES ('Ana Schneider', ?, '(51) 99444-5566', now(), now()) RETURNING id
                 """, Long.class, "ana." + UUID.randomUUID() + "@email.com");
         doctorId = jdbc.queryForObject("SELECT id FROM doctors WHERE crm = '234567/RS'", Long.class);
+    }
+
+    @AfterEach
+    void tearDown() {
+        amqpAdmin.deleteQueue(queue);
     }
 
     private HttpGraphQlTester asNurse() {
