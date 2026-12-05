@@ -18,6 +18,14 @@ spring:
       ddl-auto: validate
     open-in-view: false
 
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:hospital}
+    password: ${RABBITMQ_PASSWORD:hospital}
+    # O publicador do outbox espera o broker confirmar cada mensagem antes de marcá-la como enviada.
+    publisher-confirm-type: simple
+
   flyway:
     enabled: true
     # db/seed tem os dados de exemplo (senha "senha123"); tire-o daqui em produção.
@@ -26,3 +34,12 @@ spring:
 app:
   # Fuso usado para decidir o que é "agora" (consultas futuras, passadas, lembretes).
   time-zone: America/Sao_Paulo
+
+  messaging:
+    # Exchange do tipo topic onde saem os eventos de consulta (routing key appointment.<tipo>).
+    appointments-exchange: hospital.appointments
+
+  outbox:
+    # De quanto em quanto tempo o publicador procura eventos pendentes, e quantos envia por vez.
+    relay-interval-ms: 1000
+    batch-size: 50
