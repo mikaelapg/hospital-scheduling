@@ -22,6 +22,7 @@
     <!-- Cada serviço é um módulo com o seu próprio banco e o seu próprio deploy. -->
     <modules>
         <module>scheduling-service</module>
+        <module>notification-service</module>
     </modules>
 
     <properties>

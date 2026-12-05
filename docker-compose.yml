@@ -20,6 +20,25 @@ services:
       timeout: 5s
       retries: 5
 
+  # Banco do serviço de notificações: lembretes e eventos já processados.
+  notification-db:
+    image: postgres:16-alpine
+    container_name: notification_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${NOTIFICATION_DB_NAME:-notification_db}
+      POSTGRES_USER: ${NOTIFICATION_DB_USER:-notification_user}
+      POSTGRES_PASSWORD: ${NOTIFICATION_DB_PASSWORD:-notification_pass}
+    ports:
+      - "5433:5432"
+    volumes:
+      - notification_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${NOTIFICATION_DB_USER:-notification_user} -d ${NOTIFICATION_DB_NAME:-notification_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   # Broker das mensagens entre os serviços. O painel de gestão fica em http://localhost:15672.
   rabbitmq:
     image: rabbitmq:3.13-management-alpine
@@ -39,3 +58,4 @@ services:
 
 volumes:
   scheduling_data:
+  notification_data:
