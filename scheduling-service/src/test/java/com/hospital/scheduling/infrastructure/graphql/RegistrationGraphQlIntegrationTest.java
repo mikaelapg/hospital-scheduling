@@ -1,6 +1,6 @@
 package com.hospital.scheduling.infrastructure.graphql;
 
-import com.hospital.scheduling.support.PostgresTestContainerConfig;
+import com.hospital.scheduling.support.IntegrationTestContainersConfig;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.graphql.tester.AutoConfigureHttpGraphQlTester;
@@ -21,7 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest
 @AutoConfigureMockMvc
 @AutoConfigureHttpGraphQlTester
-@Import(PostgresTestContainerConfig.class)
+@Import(IntegrationTestContainersConfig.class)
 class RegistrationGraphQlIntegrationTest {
 
     private static final String PASSWORD = "senha123";

@@ -1,6 +1,6 @@
 package com.hospital.scheduling.infrastructure.security;
 
-import com.hospital.scheduling.support.PostgresTestContainerConfig;
+import com.hospital.scheduling.support.IntegrationTestContainersConfig;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -24,7 +24,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(PostgresTestContainerConfig.class)
+@Import(IntegrationTestContainersConfig.class)
 class SecurityIntegrationTest {
 
     private static final String PASSWORD = "senha123";
