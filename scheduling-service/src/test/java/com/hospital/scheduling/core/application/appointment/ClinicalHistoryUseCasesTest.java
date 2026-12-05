@@ -1,5 +1,8 @@
 package com.hospital.scheduling.core.application.appointment;
 
+import com.hospital.scheduling.core.application.event.AppointmentEventRecorder;
+import com.hospital.scheduling.core.application.event.AppointmentEventType;
+import com.hospital.scheduling.support.DirectTransactionRunner;
 import com.hospital.scheduling.core.application.exception.ForbiddenOperationException;
 import com.hospital.scheduling.core.application.exception.ResourceNotFoundException;
 import com.hospital.scheduling.core.application.security.CurrentUser;
@@ -22,7 +25,9 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -44,12 +49,16 @@ class ClinicalHistoryUseCasesTest {
     @Mock
     private AppointmentGateway appointmentGateway;
 
+    @Mock
+    private AppointmentEventRecorder eventRecorder;
+
     private CompleteAppointmentUseCase complete;
     private UpdateClinicalNotesUseCase updateNotes;
 
     @BeforeEach
     void setUp() {
-        complete = new CompleteAppointmentUseCase(appointmentGateway, CLOCK);
+        complete = new CompleteAppointmentUseCase(appointmentGateway, CLOCK, eventRecorder,
+                new DirectTransactionRunner());
         updateNotes = new UpdateClinicalNotesUseCase(appointmentGateway);
     }
 
@@ -62,6 +71,7 @@ class ClinicalHistoryUseCasesTest {
 
         assertThat(result.getStatus()).isEqualTo(AppointmentStatus.COMPLETED);
         assertThat(result.getClinicalNotes()).isEqualTo("Paciente estável. Retorno em 6 meses.");
+        verify(eventRecorder).record(eq(AppointmentEventType.COMPLETED), eq(result));
     }
 
     @Test
@@ -81,7 +91,7 @@ class ClinicalHistoryUseCasesTest {
                 .isInstanceOf(ForbiddenOperationException.class);
         assertThatThrownBy(() -> updateNotes.execute(PATIENT, 8L, "Anotações"))
                 .isInstanceOf(ForbiddenOperationException.class);
-        verifyNoInteractions(appointmentGateway);
+        verifyNoInteractions(appointmentGateway, eventRecorder);
     }
 
     @Test

@@ -1,10 +1,13 @@
 package com.hospital.scheduling.core.application.appointment;
 
+import com.hospital.scheduling.core.application.event.AppointmentEventRecorder;
+import com.hospital.scheduling.core.application.event.AppointmentEventType;
 import com.hospital.scheduling.core.application.exception.ResourceNotFoundException;
 import com.hospital.scheduling.core.application.exception.ScheduleConflictException;
 import com.hospital.scheduling.core.application.security.CurrentUser;
 import com.hospital.scheduling.core.domain.appointment.Appointment;
 import com.hospital.scheduling.core.gateway.AppointmentGateway;
+import com.hospital.scheduling.core.gateway.TransactionRunner;
 import com.hospital.scheduling.core.gateway.DoctorGateway;
 
 import java.time.Clock;
@@ -19,12 +22,17 @@ public class RescheduleAppointmentUseCase {
     private final AppointmentGateway appointmentGateway;
     private final DoctorGateway doctorGateway;
     private final Clock clock;
+    private final AppointmentEventRecorder eventRecorder;
+    private final TransactionRunner transactionRunner;
 
     public RescheduleAppointmentUseCase(AppointmentGateway appointmentGateway, DoctorGateway doctorGateway,
-                                        Clock clock) {
+                                        Clock clock, AppointmentEventRecorder eventRecorder,
+                                        TransactionRunner transactionRunner) {
         this.appointmentGateway = appointmentGateway;
         this.doctorGateway = doctorGateway;
         this.clock = clock;
+        this.eventRecorder = eventRecorder;
+        this.transactionRunner = transactionRunner;
     }
 
     public Appointment execute(CurrentUser user, Long appointmentId, Command command) {
@@ -44,7 +52,11 @@ public class RescheduleAppointmentUseCase {
                 rescheduled.getId())) {
             throw new ScheduleConflictException("O médico já tem uma consulta agendada nesse horário.");
         }
-        return appointmentGateway.save(rescheduled);
+        return transactionRunner.inTransaction(() -> {
+            Appointment saved = appointmentGateway.save(rescheduled);
+            eventRecorder.record(AppointmentEventType.RESCHEDULED, saved);
+            return saved;
+        });
     }
 
     /** Campos {@code null} não mudam. */

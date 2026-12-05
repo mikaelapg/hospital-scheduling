@@ -1,5 +1,8 @@
 package com.hospital.scheduling.core.application.appointment;
 
+import com.hospital.scheduling.core.application.event.AppointmentEventRecorder;
+import com.hospital.scheduling.core.application.event.AppointmentEventType;
+import com.hospital.scheduling.support.DirectTransactionRunner;
 import com.hospital.scheduling.core.application.exception.ForbiddenOperationException;
 import com.hospital.scheduling.core.application.exception.ResourceNotFoundException;
 import com.hospital.scheduling.core.application.exception.ScheduleConflictException;
@@ -24,7 +27,9 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -46,13 +51,17 @@ class RescheduleAndCancelAppointmentUseCaseTest {
     @Mock
     private DoctorGateway doctorGateway;
 
+    @Mock
+    private AppointmentEventRecorder eventRecorder;
+
     private RescheduleAppointmentUseCase reschedule;
     private CancelAppointmentUseCase cancel;
 
     @BeforeEach
     void setUp() {
-        reschedule = new RescheduleAppointmentUseCase(appointmentGateway, doctorGateway, CLOCK);
-        cancel = new CancelAppointmentUseCase(appointmentGateway);
+        reschedule = new RescheduleAppointmentUseCase(appointmentGateway, doctorGateway, CLOCK, eventRecorder,
+                new DirectTransactionRunner());
+        cancel = new CancelAppointmentUseCase(appointmentGateway, eventRecorder, new DirectTransactionRunner());
     }
 
     @Test
@@ -66,6 +75,7 @@ class RescheduleAndCancelAppointmentUseCaseTest {
         assertThat(result.getScheduledAt()).isEqualTo(NEXT_WEEK.plusDays(1));
         assertThat(result.getDoctorId()).isEqualTo(1L);
         assertThat(result.getReason()).isEqualTo("Retorno");
+        verify(eventRecorder).record(eq(AppointmentEventType.RESCHEDULED), eq(result));
     }
 
     @Test
@@ -86,6 +96,7 @@ class RescheduleAndCancelAppointmentUseCaseTest {
         assertThatThrownBy(() -> reschedule.execute(NURSE, 7L,
                 new RescheduleAppointmentUseCase.Command(null, NEXT_WEEK.plusHours(1), null)))
                 .isInstanceOf(ScheduleConflictException.class);
+        verifyNoInteractions(eventRecorder);
     }
 
     @Test
@@ -121,7 +132,10 @@ class RescheduleAndCancelAppointmentUseCaseTest {
         when(appointmentGateway.findById(7L)).thenReturn(Optional.of(scheduled));
         when(appointmentGateway.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
-        assertThat(cancel.execute(NURSE, 7L).getStatus()).isEqualTo(AppointmentStatus.CANCELLED);
+        Appointment result = cancel.execute(NURSE, 7L);
+
+        assertThat(result.getStatus()).isEqualTo(AppointmentStatus.CANCELLED);
+        verify(eventRecorder).record(eq(AppointmentEventType.CANCELLED), eq(result));
     }
 
     @Test

@@ -1,5 +1,8 @@
 package com.hospital.scheduling.core.application.appointment;
 
+import com.hospital.scheduling.core.application.event.AppointmentEventRecorder;
+import com.hospital.scheduling.core.application.event.AppointmentEventType;
+import com.hospital.scheduling.support.DirectTransactionRunner;
 import com.hospital.scheduling.core.application.exception.ForbiddenOperationException;
 import com.hospital.scheduling.core.application.exception.ResourceNotFoundException;
 import com.hospital.scheduling.core.application.exception.ScheduleConflictException;
@@ -24,6 +27,7 @@ import java.time.ZoneId;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -49,11 +53,15 @@ class ScheduleAppointmentUseCaseTest {
     @Mock
     private DoctorGateway doctorGateway;
 
+    @Mock
+    private AppointmentEventRecorder eventRecorder;
+
     private ScheduleAppointmentUseCase useCase;
 
     @BeforeEach
     void setUp() {
-        useCase = new ScheduleAppointmentUseCase(appointmentGateway, patientGateway, doctorGateway, CLOCK);
+        useCase = new ScheduleAppointmentUseCase(appointmentGateway, patientGateway, doctorGateway, CLOCK,
+                eventRecorder, new DirectTransactionRunner());
     }
 
     private void patientAndDoctorExist() {
@@ -77,6 +85,7 @@ class ScheduleAppointmentUseCaseTest {
         assertThat(saved.getId()).isEqualTo(100L);
         assertThat(saved.getStatus()).isEqualTo(AppointmentStatus.SCHEDULED);
         assertThat(saved.getScheduledAt()).isEqualTo(NEXT_WEEK);
+        verify(eventRecorder).record(eq(AppointmentEventType.SCHEDULED), eq(saved));
     }
 
     @Test
@@ -93,7 +102,7 @@ class ScheduleAppointmentUseCaseTest {
         assertThatThrownBy(() -> useCase.execute(PATIENT,
                 new ScheduleAppointmentUseCase.Command(5L, 1L, NEXT_WEEK, null)))
                 .isInstanceOf(ForbiddenOperationException.class);
-        verifyNoInteractions(appointmentGateway, patientGateway, doctorGateway);
+        verifyNoInteractions(appointmentGateway, patientGateway, doctorGateway, eventRecorder);
     }
 
     @Test
@@ -121,6 +130,7 @@ class ScheduleAppointmentUseCaseTest {
                 new ScheduleAppointmentUseCase.Command(5L, 1L, NEXT_WEEK, null)))
                 .isInstanceOf(ScheduleConflictException.class);
         verify(appointmentGateway, never()).save(any());
+        verifyNoInteractions(eventRecorder);
     }
 
     @Test

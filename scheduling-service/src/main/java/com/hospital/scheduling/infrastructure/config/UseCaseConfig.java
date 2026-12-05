@@ -7,10 +7,12 @@ import com.hospital.scheduling.core.application.appointment.ListPatientAppointme
 import com.hospital.scheduling.core.application.appointment.RescheduleAppointmentUseCase;
 import com.hospital.scheduling.core.application.appointment.ScheduleAppointmentUseCase;
 import com.hospital.scheduling.core.application.appointment.UpdateClinicalNotesUseCase;
+import com.hospital.scheduling.core.application.event.AppointmentEventRecorder;
 import com.hospital.scheduling.core.application.registration.ListDoctorsUseCase;
 import com.hospital.scheduling.core.application.registration.ListPatientsUseCase;
 import com.hospital.scheduling.core.application.registration.RegisterDoctorUseCase;
 import com.hospital.scheduling.core.application.registration.RegisterPatientUseCase;
+import com.hospital.scheduling.core.gateway.AppointmentEventPublisher;
 import com.hospital.scheduling.core.gateway.AppointmentGateway;
 import com.hospital.scheduling.core.gateway.DoctorGateway;
 import com.hospital.scheduling.core.gateway.PasswordHasher;
@@ -49,26 +51,42 @@ public class UseCaseConfig {
     }
 
     @Bean
+    AppointmentEventRecorder appointmentEventRecorder(PatientGateway patientGateway, DoctorGateway doctorGateway,
+                                                      AppointmentEventPublisher publisher, Clock clock) {
+        return new AppointmentEventRecorder(patientGateway, doctorGateway, publisher, clock);
+    }
+
+    @Bean
     ScheduleAppointmentUseCase scheduleAppointmentUseCase(AppointmentGateway appointmentGateway,
                                                           PatientGateway patientGateway,
-                                                          DoctorGateway doctorGateway, Clock clock) {
-        return new ScheduleAppointmentUseCase(appointmentGateway, patientGateway, doctorGateway, clock);
+                                                          DoctorGateway doctorGateway, Clock clock,
+                                                          AppointmentEventRecorder eventRecorder,
+                                                          TransactionRunner transactionRunner) {
+        return new ScheduleAppointmentUseCase(appointmentGateway, patientGateway, doctorGateway, clock,
+                eventRecorder, transactionRunner);
     }
 
     @Bean
     RescheduleAppointmentUseCase rescheduleAppointmentUseCase(AppointmentGateway appointmentGateway,
-                                                              DoctorGateway doctorGateway, Clock clock) {
-        return new RescheduleAppointmentUseCase(appointmentGateway, doctorGateway, clock);
+                                                              DoctorGateway doctorGateway, Clock clock,
+                                                              AppointmentEventRecorder eventRecorder,
+                                                              TransactionRunner transactionRunner) {
+        return new RescheduleAppointmentUseCase(appointmentGateway, doctorGateway, clock, eventRecorder,
+                transactionRunner);
     }
 
     @Bean
-    CancelAppointmentUseCase cancelAppointmentUseCase(AppointmentGateway appointmentGateway) {
-        return new CancelAppointmentUseCase(appointmentGateway);
+    CancelAppointmentUseCase cancelAppointmentUseCase(AppointmentGateway appointmentGateway,
+                                                      AppointmentEventRecorder eventRecorder,
+                                                      TransactionRunner transactionRunner) {
+        return new CancelAppointmentUseCase(appointmentGateway, eventRecorder, transactionRunner);
     }
 
     @Bean
-    CompleteAppointmentUseCase completeAppointmentUseCase(AppointmentGateway appointmentGateway, Clock clock) {
-        return new CompleteAppointmentUseCase(appointmentGateway, clock);
+    CompleteAppointmentUseCase completeAppointmentUseCase(AppointmentGateway appointmentGateway, Clock clock,
+                                                          AppointmentEventRecorder eventRecorder,
+                                                          TransactionRunner transactionRunner) {
+        return new CompleteAppointmentUseCase(appointmentGateway, clock, eventRecorder, transactionRunner);
     }
 
     @Bean
