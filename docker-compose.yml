@@ -59,7 +59,7 @@ services:
   # Servidor de e-mail de teste: recebe os avisos do serviço de notificações sem entregá-los de
   # verdade. Os e-mails aparecem em http://localhost:8025
   mailpit:
-    image: axllent/mailpit:v1.20
+    image: axllent/mailpit:v1.20.0
     container_name: hospital_mailpit
     restart: unless-stopped
     ports:
