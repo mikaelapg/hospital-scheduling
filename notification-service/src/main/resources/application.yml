@@ -16,6 +16,15 @@ spring:
     enabled: true
     locations: classpath:db/migration
 
+  # Servidor de e-mail. No Docker Compose é o Mailpit: SMTP na 1025, e-mails em http://localhost:8025
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    properties:
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
+
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}
     port: ${RABBITMQ_PORT:5672}
@@ -48,3 +57,13 @@ app:
   reminder:
     # Quanto tempo antes da consulta o paciente recebe o lembrete.
     advance-hours: 24
+
+  notifications:
+    # De quanto em quanto tempo os lembretes vencidos vão para a fila e a fila é enviada.
+    interval-ms: 30000
+    batch-size: 50
+    # Tentativas de envio de cada aviso antes de desistir (fica FAILED, com o último erro).
+    max-attempts: 5
+
+  mail:
+    from: Hospital <agendamentos@hospital.local>

@@ -1,10 +1,14 @@
 package com.hospital.notification.infrastructure.persistence;
 
 import com.hospital.notification.core.domain.AppointmentReminder;
+import com.hospital.notification.core.domain.ReminderStatus;
 import com.hospital.notification.core.gateway.ReminderGateway;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 @Component
@@ -41,6 +45,14 @@ public class ReminderJpaGateway implements ReminderGateway {
         entity.setSentAt(reminder.getSentAt());
         entity.setLastEventAt(reminder.getLastEventAt());
         return toDomain(repository.saveAndFlush(entity));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<AppointmentReminder> findDue(LocalDateTime now, int limit) {
+        return repository.findByStatusAndRemindAtLessThanEqualAndScheduledAtAfterOrderByRemindAtAsc(
+                        ReminderStatus.PENDING, now, now, PageRequest.of(0, limit))
+                .stream().map(ReminderJpaGateway::toDomain).toList();
     }
 
     static AppointmentReminder toDomain(ReminderEntity e) {

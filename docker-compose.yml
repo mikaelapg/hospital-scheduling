@@ -56,6 +56,16 @@ services:
       timeout: 5s
       retries: 5
 
+  # Servidor de e-mail de teste: recebe os avisos do serviço de notificações sem entregá-los de
+  # verdade. Os e-mails aparecem em http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.20
+    container_name: hospital_mailpit
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
 volumes:
   scheduling_data:
   notification_data:
