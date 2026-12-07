@@ -4,7 +4,10 @@ import com.hospital.notification.core.application.HandleAppointmentEventUseCase.
 import com.hospital.notification.core.domain.AppointmentEvent;
 import com.hospital.notification.core.domain.AppointmentEventType;
 import com.hospital.notification.core.domain.AppointmentReminder;
+import com.hospital.notification.core.domain.Notification;
+import com.hospital.notification.core.domain.NotificationKind;
 import com.hospital.notification.core.domain.ReminderStatus;
+import com.hospital.notification.core.gateway.NotificationGateway;
 import com.hospital.notification.core.gateway.ProcessedEventGateway;
 import com.hospital.notification.core.gateway.ReminderGateway;
 import com.hospital.notification.core.gateway.TransactionRunner;
@@ -15,9 +18,12 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
@@ -37,6 +43,7 @@ class HandleAppointmentEventUseCaseTest {
     private static final Duration ADVANCE = Duration.ofHours(24);
     private static final LocalDateTime CONSULTATION = LocalDateTime.of(2026, 12, 15, 14, 30);
     private static final OffsetDateTime T0 = OffsetDateTime.of(2026, 12, 5, 16, 0, 0, 0, ZoneOffset.ofHours(-3));
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-05T19:00:00Z"), ZoneId.of("America/Sao_Paulo"));
 
     private static final TransactionRunner DIRECT = new TransactionRunner() {
         @Override
@@ -51,16 +58,28 @@ class HandleAppointmentEventUseCaseTest {
     @Mock
     private ProcessedEventGateway processedEventGateway;
 
+    @Mock
+    private NotificationGateway notificationGateway;
+
     private HandleAppointmentEventUseCase useCase;
 
     @BeforeEach
     void setUp() {
-        useCase = new HandleAppointmentEventUseCase(reminderGateway, processedEventGateway, DIRECT, ADVANCE);
+        useCase = new HandleAppointmentEventUseCase(reminderGateway, processedEventGateway, notificationGateway, DIRECT,
+                ADVANCE, CLOCK);
+        // O gateway devolve o lembrete que recebeu, como o banco faria.
+        org.mockito.Mockito.lenient().when(reminderGateway.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
     }
 
     private static AppointmentEvent event(AppointmentEventType type, LocalDateTime scheduledAt, OffsetDateTime at) {
         return new AppointmentEvent(UUID.randomUUID(), type, 7L, 5L, "Mariana Klein", "mariana.klein@email.com",
                 1L, "Dra. Helena Becker", "Cardiologia", scheduledAt, "Retorno", at);
+    }
+
+    private Notification queuedNotification() {
+        ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationGateway).save(captor.capture());
+        return captor.getValue();
     }
 
     private AppointmentReminder savedReminder() {
@@ -82,6 +101,11 @@ class HandleAppointmentEventUseCaseTest {
         assertThat(reminder.getRemindAt()).isEqualTo(LocalDateTime.of(2026, 12, 14, 14, 30));
         assertThat(reminder.getPatientEmail()).isEqualTo("mariana.klein@email.com");
         assertThat(reminder.getDoctorName()).isEqualTo("Dra. Helena Becker");
+
+        Notification confirmation = queuedNotification();
+        assertThat(confirmation.getKind()).isEqualTo(NotificationKind.CONFIRMATION);
+        assertThat(confirmation.getRecipient()).isEqualTo("mariana.klein@email.com");
+        assertThat(confirmation.getSubject()).contains("15/12/2026 às 14:30");
     }
 
     @Test
@@ -100,6 +124,7 @@ class HandleAppointmentEventUseCaseTest {
         assertThat(reminder.getScheduledAt()).isEqualTo(CONSULTATION.plusDays(3));
         assertThat(reminder.getRemindAt()).isEqualTo(CONSULTATION.plusDays(2));
         assertThat(reminder.getSentAt()).isNull();
+        assertThat(queuedNotification().getKind()).isEqualTo(NotificationKind.RESCHEDULE);
     }
 
     @Test
@@ -112,6 +137,7 @@ class HandleAppointmentEventUseCaseTest {
         useCase.execute(cancelled);
 
         assertThat(savedReminder().getStatus()).isEqualTo(ReminderStatus.CANCELLED);
+        assertThat(queuedNotification().getKind()).isEqualTo(NotificationKind.CANCELLATION);
     }
 
     @Test
@@ -123,6 +149,7 @@ class HandleAppointmentEventUseCaseTest {
         useCase.execute(completed);
 
         assertThat(savedReminder().getStatus()).isEqualTo(ReminderStatus.SKIPPED);
+        verifyNoInteractions(notificationGateway);
     }
 
     @Test
@@ -131,7 +158,9 @@ class HandleAppointmentEventUseCaseTest {
         when(processedEventGateway.markProcessed(scheduled.eventId())).thenReturn(false);
 
         assertThat(useCase.execute(scheduled)).isEqualTo(Outcome.DUPLICATE);
-        verifyNoInteractions(reminderGateway);
+        verify(reminderGateway, never()).findByAppointmentId(any());
+        verify(reminderGateway, never()).save(any());
+        verifyNoInteractions(notificationGateway);
     }
 
     @Test
@@ -144,6 +173,7 @@ class HandleAppointmentEventUseCaseTest {
 
         assertThat(useCase.execute(lateScheduled)).isEqualTo(Outcome.OUTDATED);
         verify(reminderGateway, never()).save(any());
+        verifyNoInteractions(notificationGateway);
     }
 
     @Test
@@ -153,6 +183,7 @@ class HandleAppointmentEventUseCaseTest {
                 CONSULTATION, null, T0);
 
         assertThatThrownBy(() -> useCase.execute(broken)).isInstanceOf(InvalidEventException.class);
-        verifyNoInteractions(reminderGateway, processedEventGateway);
+        verify(reminderGateway, never()).save(any());
+        verifyNoInteractions(processedEventGateway, notificationGateway);
     }
 }

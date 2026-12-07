@@ -2,12 +2,17 @@ package com.hospital.notification.core.application;
 
 import com.hospital.notification.core.domain.AppointmentEvent;
 import com.hospital.notification.core.domain.AppointmentReminder;
+import com.hospital.notification.core.domain.NotificationKind;
+import com.hospital.notification.core.domain.NotificationMessages;
 import com.hospital.notification.core.domain.ReminderStatus;
+import com.hospital.notification.core.gateway.NotificationGateway;
 import com.hospital.notification.core.gateway.ProcessedEventGateway;
 import com.hospital.notification.core.gateway.ReminderGateway;
 import com.hospital.notification.core.gateway.TransactionRunner;
 
+import java.time.Clock;
 import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -18,8 +23,13 @@ import java.util.Optional;
  *   <li>Cancelada: o lembrete é cancelado.</li>
  *   <li>Realizada: o lembrete não é mais necessário.</li>
  * </ul>
- * O registro do evento como processado e a gravação do lembrete acontecem na mesma transação:
- * se a gravação falhar, o evento também não fica marcado, e a nova tentativa o processa.
+ * Agendamento, remarcação e cancelamento também põem na fila um aviso imediato ao paciente
+ * (confirmação, nova data, cancelamento). O e-mail não é enviado aqui: ele entra na fila de
+ * avisos e o despachante envia depois, para que uma falha no servidor de e-mail não faça a
+ * mensagem do RabbitMQ ser tentada de novo.
+ * <p>
+ * O registro do evento como processado, o lembrete e o aviso são gravados na mesma transação:
+ * se algo falhar, nada fica gravado, e a nova tentativa processa o evento do zero.
  */
 public class HandleAppointmentEventUseCase {
 
@@ -35,15 +45,20 @@ public class HandleAppointmentEventUseCase {
 
     private final ReminderGateway reminderGateway;
     private final ProcessedEventGateway processedEventGateway;
+    private final NotificationGateway notificationGateway;
     private final TransactionRunner transactionRunner;
     private final Duration advance;
+    private final Clock clock;
 
     public HandleAppointmentEventUseCase(ReminderGateway reminderGateway, ProcessedEventGateway processedEventGateway,
-                                         TransactionRunner transactionRunner, Duration advance) {
+                                         NotificationGateway notificationGateway, TransactionRunner transactionRunner,
+                                         Duration advance, Clock clock) {
         this.reminderGateway = reminderGateway;
         this.processedEventGateway = processedEventGateway;
+        this.notificationGateway = notificationGateway;
         this.transactionRunner = transactionRunner;
         this.advance = advance;
+        this.clock = clock;
     }
 
     public Outcome execute(AppointmentEvent event) {
@@ -56,13 +71,26 @@ public class HandleAppointmentEventUseCase {
             if (current.isPresent() && current.get().isNewerThan(event)) {
                 return Outcome.OUTDATED;
             }
-            reminderGateway.save(switch (event.type()) {
+            AppointmentReminder saved = reminderGateway.save(switch (event.type()) {
                 case SCHEDULED, RESCHEDULED -> AppointmentReminder.pendingFor(event, advance);
                 case CANCELLED -> AppointmentReminder.closedFor(event, advance, ReminderStatus.CANCELLED);
                 case COMPLETED -> AppointmentReminder.closedFor(event, advance, ReminderStatus.SKIPPED);
             });
+            immediateNoticeFor(event)
+                    .flatMap(kind -> NotificationMessages.build(kind, saved, LocalDateTime.now(clock)))
+                    .ifPresent(notificationGateway::save);
             return Outcome.APPLIED;
         });
+    }
+
+    /** Aviso que sai logo, sem esperar a hora do lembrete. Consulta realizada não gera aviso. */
+    private static Optional<NotificationKind> immediateNoticeFor(AppointmentEvent event) {
+        return switch (event.type()) {
+            case SCHEDULED -> Optional.of(NotificationKind.CONFIRMATION);
+            case RESCHEDULED -> Optional.of(NotificationKind.RESCHEDULE);
+            case CANCELLED -> Optional.of(NotificationKind.CANCELLATION);
+            case COMPLETED -> Optional.empty();
+        };
     }
 
     /**
