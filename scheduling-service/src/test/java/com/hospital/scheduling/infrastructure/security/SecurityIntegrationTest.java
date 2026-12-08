@@ -40,6 +40,19 @@ class SecurityIntegrationTest {
     }
 
     @Test
+    void healthCheckNaoPedeLogin() throws Exception {
+        mockMvc.perform(get("/actuator/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
+    }
+
+    @Test
+    void outrosEndpointsDoActuatorNaoFicamExpostos() throws Exception {
+        mockMvc.perform(get("/actuator/env").with(httpBasic("helena.becker", PASSWORD)))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     void senhaErradaRetorna401() throws Exception {
         mockMvc.perform(get("/api/me").with(httpBasic("helena.becker", "errada")))
                 .andExpect(status().isUnauthorized());

@@ -31,6 +31,13 @@ spring:
     # db/seed tem os dados de exemplo (senha "senha123"); tire-o daqui em produção.
     locations: classpath:db/migration,classpath:db/seed
 
+# Só o health fica exposto, e só com o status geral (sem detalhes de banco e broker para quem não está logado).
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
 app:
   # Fuso usado para decidir o que é "agora" (consultas futuras, passadas, lembretes).
   time-zone: America/Sao_Paulo
