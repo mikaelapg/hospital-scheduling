@@ -31,3 +31,37 @@ jobs:
           name: relatorios-de-teste
           path: "**/target/surefire-reports/"
           if-no-files-found: ignore
+
+  # Sobe o sistema inteiro pelo docker-compose.yml, como a avaliação vai rodar, e faz uma
+  # consulta GraphQL de ponta a ponta com uma das contas de exemplo.
+  docker-compose:
+    name: Docker Compose
+    runs-on: ubuntu-latest
+    needs: build
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: docker compose up (espera os health checks)
+        run: docker compose up -d --build --wait --wait-timeout 300
+
+      - name: Health dos serviços
+        run: |
+          curl -fsS http://localhost:8080/actuator/health
+          curl -fsS http://localhost:8081/actuator/health
+
+      - name: GraphQL com a conta da paciente Mariana
+        run: |
+          response=$(curl -fsS -u mariana.klein:senha123 -H 'Content-Type: application/json' \
+            -d '{"query":"{ patientAppointments(filter: ALL) { status patient { name } doctor { crm } } }"}' \
+            http://localhost:8080/graphql)
+          echo "$response"
+          echo "$response" | grep -q '"name":"Mariana Klein"'
+
+      - name: Logs dos contêineres
+        if: failure()
+        run: docker compose logs
+
+      - name: docker compose down
+        if: always()
+        run: docker compose down -v

@@ -1,0 +1,11 @@
+# O build das imagens usa a raiz do repositório como contexto (precisa do pom pai e do Maven
+# wrapper). Fica de fora o que não entra no build.
+.git
+.github
+.idea
+.vscode
+**/target
+**/*.iml
+.env
+postman
+*.md

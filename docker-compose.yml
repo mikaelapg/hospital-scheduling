@@ -1,3 +1,7 @@
+# Sobe o sistema inteiro: docker compose up --build
+#   - GraphQL e GraphiQL do agendamento: http://localhost:8080/graphiql
+#   - Painel do RabbitMQ:                http://localhost:15672 (hospital / hospital)
+#   - E-mails enviados aos pacientes:     http://localhost:8025 (Mailpit)
 services:
 
   # Banco do serviço de agendamento. Cada serviço tem o seu banco: nenhum lê as
@@ -65,6 +69,60 @@ services:
     ports:
       - "1025:1025"
       - "8025:8025"
+
+  # Serviço de agendamento: GraphQL, segurança, banco próprio e publicação dos eventos.
+  scheduling-service:
+    build:
+      context: .
+      dockerfile: scheduling-service/Dockerfile
+    container_name: scheduling_service
+    restart: unless-stopped
+    environment:
+      DB_HOST: scheduling-db
+      DB_PORT: 5432
+      DB_NAME: ${SCHEDULING_DB_NAME:-scheduling_db}
+      DB_USER: ${SCHEDULING_DB_USER:-scheduling_user}
+      DB_PASSWORD: ${SCHEDULING_DB_PASSWORD:-scheduling_pass}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-hospital}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-hospital}
+    ports:
+      - "8080:8080"
+    depends_on:
+      scheduling-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  # Serviço de notificações: consome os eventos e envia os e-mails. Só expõe o health check.
+  notification-service:
+    build:
+      context: .
+      dockerfile: notification-service/Dockerfile
+    container_name: notification_service
+    restart: unless-stopped
+    environment:
+      DB_HOST: notification-db
+      DB_PORT: 5432
+      DB_NAME: ${NOTIFICATION_DB_NAME:-notification_db}
+      DB_USER: ${NOTIFICATION_DB_USER:-notification_user}
+      DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:-notification_pass}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-hospital}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-hospital}
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
+    ports:
+      - "8081:8081"
+    depends_on:
+      notification-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
 
 volumes:
   scheduling_data:
