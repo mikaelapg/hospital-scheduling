@@ -19,6 +19,12 @@ Java 21 · Spring Boot 3.3 · Spring for GraphQL · Spring Security · Spring AM
 3. [Contas de exemplo](#contas-de-exemplo)
 4. [Quem pode fazer o quê](#quem-pode-fazer-o-quê)
 5. [Arquitetura](#arquitetura)
+6. [API GraphQL](#api-graphql)
+7. [Mensageria](#mensageria)
+8. [Notificações ao paciente](#notificações-ao-paciente)
+9. [Decisões e por quê](#decisões-e-por-quê)
+10. [Testes e CI](#testes-e-ci)
+11. [Estrutura do repositório](#estrutura-do-repositório)
 
 ---
 
@@ -201,3 +207,312 @@ com.hospital.<serviço>
 ```
 
 As dependências só apontam para dentro: o `core` não conhece Spring, JPA, RabbitMQ nem GraphQL. Os casos de uso são classes Java comuns, montadas como beans em `infrastructure/config/UseCaseConfig`, e são testados com Mockito sem subir o Spring. Quando um caso de uso precisa gravar mais de uma coisa junto, usa a porta `TransactionRunner`, implementada com o `TransactionTemplate` do Spring.
+
+---
+
+## API GraphQL
+
+Um único endpoint, `POST http://localhost:8080/graphql`, com autenticação básica. O schema completo, com a descrição de cada campo, está em [`scheduling-service/src/main/resources/graphql/schema.graphqls`](scheduling-service/src/main/resources/graphql/schema.graphqls) e aparece também no painel *Docs* do GraphiQL.
+
+Datas e horas usam o formato ISO-8601 sem fuso, no horário de Brasília: `2026-12-15T14:30`.
+
+### Resumo do schema
+
+| Operação | Tipo | Quem pode |
+|---|---|---|
+| `patientAppointments(patientId: ID, filter: AppointmentFilter = ALL)` | query | todos (paciente só o próprio) |
+| `appointment(id: ID!)` | query | todos (paciente só as dele) |
+| `patients` | query | médico, enfermeiro |
+| `doctors` | query | todos |
+| `scheduleAppointment(input: ScheduleAppointmentInput!)` | mutation | médico, enfermeiro |
+| `rescheduleAppointment(id: ID!, input: RescheduleAppointmentInput!)` | mutation | médico, enfermeiro |
+| `cancelAppointment(id: ID!)` | mutation | médico, enfermeiro |
+| `completeAppointment(id: ID!, clinicalNotes: String!)` | mutation | médico |
+| `updateClinicalNotes(id: ID!, clinicalNotes: String!)` | mutation | médico |
+| `createPatient(input: CreatePatientInput!)` | mutation | médico, enfermeiro |
+| `createDoctor(input: CreateDoctorInput!)` | mutation | médico, enfermeiro |
+
+O filtro do histórico aceita `ALL` (todas), `UPCOMING` (só as agendadas que ainda vão acontecer) e `PAST` (as que já passaram do horário, em qualquer situação).
+
+### Exemplos para colar no GraphiQL
+
+**Paciente vendo as próprias consultas futuras** (logado como `mariana.klein`):
+
+```graphql
+query {
+  patientAppointments(filter: UPCOMING) {
+    id
+    scheduledAt
+    reason
+    status
+    doctor { name specialty crm }
+  }
+}
+```
+
+**Médico ou enfermeiro vendo o histórico completo de um paciente**, com as anotações (logado como `helena.becker`):
+
+```graphql
+query {
+  patients { id name }
+}
+
+query Historico($patientId: ID!) {
+  patientAppointments(patientId: $patientId, filter: ALL) {
+    id
+    scheduledAt
+    status
+    reason
+    clinicalNotes
+    doctor { name }
+  }
+}
+```
+
+**Enfermeiro agendando uma consulta** (logado como `carla.muller`; os ids vêm das queries `patients` e `doctors`):
+
+```graphql
+mutation {
+  scheduleAppointment(input: {
+    patientId: 1
+    doctorId: 1
+    scheduledAt: "2026-12-22T10:00"
+    reason: "Retorno com exames"
+  }) {
+    id
+    status
+    scheduledAt
+    patient { name }
+    doctor { name }
+  }
+}
+```
+
+**Remarcando** (só os campos informados mudam):
+
+```graphql
+mutation {
+  rescheduleAppointment(id: 6, input: { scheduledAt: "2026-12-23T15:30" }) {
+    id scheduledAt status
+  }
+}
+```
+
+**Médico concluindo a consulta e depois corrigindo as anotações** (logado como `helena.becker`; o horário da consulta já precisa ter chegado):
+
+```graphql
+mutation {
+  completeAppointment(id: 6, clinicalNotes: "Exames normais. Manter a medicação.") {
+    id status clinicalNotes
+  }
+}
+
+mutation {
+  updateClinicalNotes(id: 6, clinicalNotes: "Exames normais. Manter a medicação e retornar em 6 meses.") {
+    id clinicalNotes
+  }
+}
+```
+
+**Cadastrando um paciente, já com login e senha** (médico ou enfermeiro):
+
+```graphql
+mutation {
+  createPatient(input: {
+    name: "Bruna Lenz"
+    email: "bruna.lenz@email.com"
+    phone: "(51) 99333-4455"
+    username: "bruna.lenz"
+    password: "senhaForte1"
+  }) {
+    id name email
+  }
+}
+```
+
+Com `curl`:
+
+```bash
+curl -u mariana.klein:senha123 -H 'Content-Type: application/json' \
+  -d '{"query":"{ patientAppointments(filter: UPCOMING) { scheduledAt doctor { name } } }"}' \
+  http://localhost:8080/graphql
+```
+
+### Erros
+
+Os erros vêm no padrão do GraphQL, com a classificação em `extensions.classification`:
+
+| Classificação | Quando |
+|---|---|
+| `BAD_REQUEST` | Dado inválido: data no passado ou fora do formato, e-mail ou CRM inválido, senha curta, remarcar ou cancelar uma consulta que não está agendada, concluir antes do horário |
+| `NOT_FOUND` | Paciente, médico ou consulta que não existe |
+| `FORBIDDEN` | O perfil não pode fazer a operação, ou o registro não é do usuário |
+| `CONFLICT` | O médico já tem consulta agendada no horário; e-mail, CRM ou login já cadastrado |
+
+```json
+{
+  "errors": [{
+    "message": "O médico já tem uma consulta agendada nesse horário.",
+    "path": ["scheduleAppointment"],
+    "extensions": { "classification": "CONFLICT" }
+  }],
+  "data": null
+}
+```
+
+Qualquer outra falha vira `INTERNAL_ERROR`, sem detalhes internos (nomes de tabela, stack trace) na resposta.
+
+---
+
+## Mensageria
+
+```mermaid
+sequenceDiagram
+    participant API as scheduling-service
+    participant DB as scheduling_db
+    participant R as RabbitMQ
+    participant N as notification-service
+    participant NDB as notification_db
+
+    API->>DB: grava a consulta + o evento em outbox_events (mesma transação)
+    loop a cada 1 s
+        API->>DB: busca eventos pendentes (FOR UPDATE SKIP LOCKED)
+        API->>R: publica em hospital.appointments
+        R-->>API: confirma o recebimento
+        API->>DB: marca published_at
+    end
+    R->>N: entrega pela fila notification.appointments
+    N->>NDB: registra o eventId, atualiza o lembrete e põe o aviso na fila (mesma transação)
+    Note over R,N: falhou 3 vezes → vai para notification.appointments.dlq
+```
+
+### Exchange, routing keys e filas
+
+| O quê | Nome |
+|---|---|
+| Exchange (topic, durável) | `hospital.appointments` |
+| Routing keys | `appointment.scheduled`, `appointment.rescheduled`, `appointment.cancelled`, `appointment.completed` |
+| Fila do serviço de notificações | `notification.appointments`, ligada com `appointment.#` |
+| Exchange de mensagens mortas | `hospital.appointments.dlx` |
+| Fila de mensagens mortas (DLQ) | `notification.appointments.dlq` |
+
+O agendamento não conhece as filas: só publica no exchange. Um serviço novo (o de histórico, por exemplo) cria a própria fila e escolhe os eventos pela routing key, sem mudar nada no agendamento.
+
+### O evento
+
+```json
+{
+  "eventId": "3f1c9a52-6b7e-4d0a-9f3e-2a8c4b1d7e90",
+  "type": "SCHEDULED",
+  "appointmentId": 6,
+  "patientId": 1,
+  "patientName": "Mariana Klein",
+  "patientEmail": "mariana.klein@email.com",
+  "doctorId": 1,
+  "doctorName": "Dra. Helena Becker",
+  "doctorSpecialty": "Cardiologia",
+  "scheduledAt": "2026-12-22T10:00:00",
+  "reason": "Retorno com exames",
+  "occurredAt": "2026-12-08T18:12:45.123-03:00"
+}
+```
+
+O evento leva o que a notificação precisa, mas **nunca as anotações clínicas**: elas não saem do serviço de agendamento. A mensagem vai com `content-type: application/json`, o `eventId` como `message-id` e entrega persistente.
+
+### Garantias
+
+- **Nada se perde se o RabbitMQ cair** (padrão *outbox*): a consulta e o evento são gravados na mesma transação. Se o broker estiver fora do ar, a consulta é salva mesmo assim e o evento sai quando ele voltar.
+- **O publicador só marca o evento como enviado depois que o broker confirma** (*publisher confirms*). Duas instâncias do serviço não publicam o mesmo evento, porque cada uma trava um lote diferente (`FOR UPDATE SKIP LOCKED`).
+- **Mensagem repetida não é processada duas vezes.** A entrega é "pelo menos uma vez", e o consumidor registra o `eventId` com um `INSERT … ON CONFLICT DO NOTHING`. Uma cópia repetida não muda nada.
+- **Mensagem fora de ordem não desfaz estado mais novo.** O lembrete guarda a hora do último evento aplicado (`occurredAt`). Um "agendou" que chega atrasado não reabre um lembrete já cancelado.
+- **Mensagem que não dá para processar não trava a fila.** Ela é tentada 3 vezes, com espera crescente (1 s, 2 s), e depois vai para a DLQ, onde dá para inspecionar pelo painel do RabbitMQ.
+
+---
+
+## Notificações ao paciente
+
+| Evento | Aviso | Quando sai |
+|---|---|---|
+| Consulta agendada | "Consulta agendada para 22/12/2026 às 10:00" | na próxima rodada do agendador |
+| Consulta remarcada | "Consulta remarcada para …", com a nova data | na próxima rodada |
+| Consulta cancelada | "Consulta de … cancelada" | na próxima rodada |
+| (24 h antes da consulta) | "Lembrete: consulta em 22/12/2026 às 10:00" | quando faltam 24 h |
+| Consulta realizada | nenhum (o lembrete pendente é descartado) | — |
+
+- O lembrete acompanha a consulta: remarcar move o lembrete para a nova data (mesmo que o antigo já tenha saído), e cancelar ou concluir a consulta cancela o lembrete. Uma consulta agendada para daqui a menos de 24 h recebe o lembrete logo.
+- **O e-mail não é enviado enquanto a mensagem do RabbitMQ está sendo processada.** O consumidor só põe o aviso numa fila no banco (tabela `notifications`), e um agendador separado envia a cada 30 s. Assim, uma falha no servidor de e-mail não faz a mensagem ir para a DLQ: o aviso fica pendente e é tentado de novo, até 5 vezes. Depois disso fica `FAILED`, com o último erro guardado.
+- A tabela `notifications` também é o histórico do que cada paciente recebeu.
+- **Para ver os e-mails:** no Docker Compose o servidor SMTP é o [Mailpit](https://mailpit.axllent.org/), que guarda os e-mails sem entregá-los de verdade. Agende uma consulta pelo GraphiQL e abra http://localhost:8025.
+
+A antecedência do lembrete e os intervalos são configuráveis no `application.yml` do `notification-service` (`app.reminder.advance-hours`, `app.notifications.interval-ms`, `app.notifications.max-attempts`).
+
+---
+
+## Decisões e por quê
+
+**RabbitMQ, e não Kafka.** O volume de eventos de um hospital é pequeno. Precisamos de roteamento por tipo de evento, de novas tentativas e de fila de mensagens mortas, e o RabbitMQ entrega isso pronto (exchange topic, DLX). O Kafka faria mais sentido com volume muito alto ou com necessidade de reprocessar o histórico inteiro de eventos, que ele guarda.
+
+**Outbox, e não publicar direto no RabbitMQ.** Publicar dentro do caso de uso deixa duas falhas possíveis: a consulta é gravada e o evento se perde (o broker caiu), ou o evento sai e a consulta não é gravada (o banco deu erro depois). Com o outbox, as duas coisas são uma transação só no banco, e o envio ao broker fica para um processo que tenta até conseguir.
+
+**Idempotência no consumidor.** Com o outbox, a entrega é "pelo menos uma vez": se o serviço cair entre a confirmação do broker e a gravação do `published_at`, o evento sai de novo. Por isso o consumidor descarta os `eventId` repetidos.
+
+**Horário do médico garantido pelo banco.** O caso de uso confere se o médico já tem consulta no horário, para dar uma mensagem clara. Mas duas requisições simultâneas passariam juntas por essa conferência, então um índice único parcial (`doctor_id, scheduled_at WHERE status = 'SCHEDULED'`) barra a segunda no banco. Consultas canceladas liberam o horário.
+
+**Regras de acesso nos casos de uso, e `@PreAuthorize` antes.** As regras ("paciente só vê as dele", "só médico edita anotações") ficam no `core`, que não depende do Spring, para que valham qualquer que seja a porta de entrada. O `@PreAuthorize` nos controllers é uma primeira barreira, que recusa o perfil errado antes de consultar o banco. O paciente é sempre identificado pela conta autenticada, nunca por um id que ele mande.
+
+**HTTP Basic sem sessão.** O enunciado pede autenticação básica. Cada requisição se autentica de novo, sem cookie, então o CSRF fica desligado (ele protege sessões em cookie). As senhas ficam em BCrypt, e um login inexistente demora o mesmo que uma senha errada, para não revelar quais logins existem.
+
+**CRM com UF.** Cada conselho regional numera os próprios médicos, então o mesmo número pode existir em estados diferentes. O CRM é guardado como `123456/RS`, padronizado (sem espaços e hífens, UF em maiúsculas) para o mesmo médico não ser cadastrado duas vezes.
+
+**Cada serviço com a própria cópia do contrato do evento.** Não há uma biblioteca compartilhada entre os serviços: o que os liga é o formato JSON da mensagem. Assim cada um evolui e é implantado sozinho, e campos novos no evento não quebram o consumidor.
+
+**Entidades imutáveis.** Toda alteração (remarcar, cancelar, concluir) devolve uma nova instância, que passa outra vez pelas validações. Uma consulta nunca fica num estado inválido, por exemplo com anotações sem ter sido realizada (regra repetida numa CHECK do banco).
+
+---
+
+## Testes e CI
+
+**177 testes**, rodando com `./mvnw verify`:
+
+- **Unitários** (JUnit 5, AssertJ, Mockito): regras das entidades de domínio e cada caso de uso, sem subir o Spring.
+- **Integração com Testcontainers**, que sobe PostgreSQL, RabbitMQ e Mailpit de verdade:
+  - gateways JPA contra as migrations do Flyway, inclusive o índice de horário do médico;
+  - autenticação básica e perfis (401, `FORBIDDEN`);
+  - toda a API GraphQL pelo endpoint `/graphql`, com cada perfil e cada classificação de erro;
+  - o evento saindo do GraphQL e chegando ao RabbitMQ pelo outbox;
+  - o consumo das mensagens, o descarte de repetidas e a ida de mensagens inválidas para a DLQ;
+  - o e-mail chegando ao Mailpit, conferido pela API dele.
+
+O **GitHub Actions** (`.github/workflows/ci.yml`) roda a cada push, em dois jobs:
+
+1. **Build e testes:** `./mvnw verify` nos dois serviços.
+2. **Docker Compose:** sobe o sistema inteiro com `docker compose up --build --wait`, como na avaliação, confere o health dos dois serviços e faz uma consulta GraphQL com a conta da Mariana.
+
+---
+
+## Estrutura do repositório
+
+```
+hospital-scheduling/
+├── pom.xml                         ← pom pai (módulos, versões)
+├── docker-compose.yml              ← bancos, RabbitMQ, Mailpit e os dois serviços
+├── .env.example                    ← variáveis para trocar senhas e nomes dos bancos
+├── .github/workflows/ci.yml        ← build, testes e Docker Compose no CI
+├── scheduling-service/
+│   ├── Dockerfile
+│   └── src/main/
+│       ├── java/com/hospital/scheduling/{core,infrastructure}
+│       └── resources/
+│           ├── application.yml
+│           ├── graphql/schema.graphqls
+│           └── db/
+│               ├── migration/      ← V1 pacientes, médicos e consultas · V2 usuários · V3 outbox
+│               └── seed/           ← dados de exemplo (contas e consultas)
+└── notification-service/
+    ├── Dockerfile
+    └── src/main/
+        ├── java/com/hospital/notification/{core,infrastructure}
+        └── resources/
+            ├── application.yml
+            └── db/migration/       ← V1 lembretes e eventos processados · V2 fila de avisos
+```
