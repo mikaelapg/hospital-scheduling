@@ -20,11 +20,12 @@ Java 21 · Spring Boot 3.3 · Spring for GraphQL · Spring Security · Spring AM
 4. [Quem pode fazer o quê](#quem-pode-fazer-o-quê)
 5. [Arquitetura](#arquitetura)
 6. [API GraphQL](#api-graphql)
-7. [Mensageria](#mensageria)
-8. [Notificações ao paciente](#notificações-ao-paciente)
-9. [Decisões e por quê](#decisões-e-por-quê)
-10. [Testes e CI](#testes-e-ci)
-11. [Estrutura do repositório](#estrutura-do-repositório)
+7. [Coleção do Postman](#coleção-do-postman)
+8. [Mensageria](#mensageria)
+9. [Notificações ao paciente](#notificações-ao-paciente)
+10. [Decisões e por quê](#decisões-e-por-quê)
+11. [Testes e CI](#testes-e-ci)
+12. [Estrutura do repositório](#estrutura-do-repositório)
 
 ---
 
@@ -43,7 +44,7 @@ Java 21 · Spring Boot 3.3 · Spring for GraphQL · Spring Security · Spring AM
 | Comunicação assíncrona com RabbitMQ ou Kafka | RabbitMQ: o agendamento publica no exchange `hospital.appointments` (padrão outbox) e as notificações consomem pela fila `notification.appointments` |
 | Notificações enviam lembretes ao paciente | E-mail de confirmação, remarcação e cancelamento na hora, e lembrete 24 h antes da consulta (Mailpit no Docker Compose) |
 | Documentação | Este README |
-| Collection do Postman | Pasta `postman/` |
+| Collection do Postman | [`postman/`](postman/): 36 requests por perfil, com testes, rodando no CI com o Newman ([como usar](#coleção-do-postman)) |
 | Repositório aberto | https://github.com/mikaelapg/hospital-scheduling |
 
 ---
@@ -364,6 +365,35 @@ Qualquer outra falha vira `INTERNAL_ERROR`, sem detalhes internos (nomes de tabe
 
 ---
 
+## Coleção do Postman
+
+A pasta [`postman/`](postman/) tem a coleção e um environment para o Docker Compose:
+
+- `hospital-scheduling.postman_collection.json`: 36 requests, organizadas por perfil.
+- `local.postman_environment.json`: `baseUrl` = `http://localhost:8080` e `password` = `senha123`.
+
+| Pasta | O que mostra |
+|---|---|
+| 0. Saúde e login | Health sem login, 401 sem credenciais e com senha errada, e o `/api/me` de cada perfil (guarda os ids para as pastas seguintes) |
+| 1. Paciente | Histórico próprio com os três filtros; `FORBIDDEN` ao pedir o histórico de outro paciente, ao agendar e ao listar pacientes |
+| 2. Enfermeira | Listas de pacientes e médicos, histórico de um paciente, agendamento, `CONFLICT` no mesmo horário, `BAD_REQUEST` para data passada ou fora do formato, `NOT_FOUND`, remarcação e `FORBIDDEN` ao concluir |
+| 3. Médica | Histórico com anotações, edição das anotações, `BAD_REQUEST` ao concluir uma consulta futura, cadastro de paciente (que já entra com a senha nova) e de médico, `CONFLICT` de e-mail e de CRM repetidos |
+| 4. Cancelamento | `FORBIDDEN` para o paciente, cancelamento pela enfermeira, `BAD_REQUEST` ao cancelar de novo, e a consulta cancelada no histórico do paciente |
+
+Cada request tem testes que conferem o resultado, inclusive a classificação dos erros esperados. Os horários e os dados de cadastro são gerados a cada execução, então a coleção pode rodar quantas vezes quiser sobre o mesmo banco.
+
+**No Postman:** *Import* → os dois arquivos da pasta → escolha o environment *Hospital Scheduling — local (Docker Compose)* → abra a coleção e rode no *Runner*, na ordem, porque as primeiras pastas guardam ids que as seguintes usam. Também dá para abrir request por request: o login de cada perfil já está na aba *Authorization*.
+
+**Pela linha de comando**, com o sistema no ar (`docker compose up`):
+
+```bash
+npx newman run postman/hospital-scheduling.postman_collection.json -e postman/local.postman_environment.json
+```
+
+Depois de rodar a coleção, os e-mails de confirmação, remarcação e cancelamento da consulta do Lucas aparecem no Mailpit, em http://localhost:8025.
+
+---
+
 ## Mensageria
 
 ```mermaid
@@ -486,7 +516,7 @@ A antecedência do lembrete e os intervalos são configuráveis no `application.
 O **GitHub Actions** (`.github/workflows/ci.yml`) roda a cada push, em dois jobs:
 
 1. **Build e testes:** `./mvnw verify` nos dois serviços.
-2. **Docker Compose:** sobe o sistema inteiro com `docker compose up --build --wait`, como na avaliação, confere o health dos dois serviços e faz uma consulta GraphQL com a conta da Mariana.
+2. **Docker Compose:** sobe o sistema inteiro com `docker compose up --build --wait`, como na avaliação, confere o health dos dois serviços, faz uma consulta GraphQL com a conta da Mariana, roda a **coleção do Postman com o Newman** e confere que os e-mails de confirmação e de cancelamento chegaram ao Mailpit.
 
 ---
 
@@ -497,7 +527,8 @@ hospital-scheduling/
 ├── pom.xml                         ← pom pai (módulos, versões)
 ├── docker-compose.yml              ← bancos, RabbitMQ, Mailpit e os dois serviços
 ├── .env.example                    ← variáveis para trocar senhas e nomes dos bancos
-├── .github/workflows/ci.yml        ← build, testes e Docker Compose no CI
+├── .github/workflows/ci.yml        ← build, testes, Docker Compose e Newman no CI
+├── postman/                        ← coleção do Postman e environment local
 ├── scheduling-service/
 │   ├── Dockerfile
 │   └── src/main/
