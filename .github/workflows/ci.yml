@@ -58,6 +58,27 @@ jobs:
           echo "$response"
           echo "$response" | grep -q '"name":"Mariana Klein"'
 
+      - name: Coleção do Postman (Newman)
+        run: |
+          npx --yes newman@6 run postman/hospital-scheduling.postman_collection.json \
+            -e postman/local.postman_environment.json --bail
+
+      # A coleção agendou e cancelou uma consulta do Lucas: os avisos têm que chegar ao Mailpit.
+      # O agendador do serviço de notificações roda a cada 30 s.
+      - name: E-mails chegaram ao Mailpit
+        run: |
+          for i in $(seq 1 30); do
+            messages=$(curl -fsS http://localhost:8025/api/v1/messages)
+            if echo "$messages" | grep -q 'Consulta agendada para' && echo "$messages" | grep -q 'cancelada'; then
+              echo "$messages" | grep -o '"Subject":"[^"]*"' | sort -u
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Os e-mails de confirmação e de cancelamento não chegaram ao Mailpit"
+          echo "$messages"
+          exit 1
+
       - name: Logs dos contêineres
         if: failure()
         run: docker compose logs
