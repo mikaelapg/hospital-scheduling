@@ -1,0 +1,2159 @@
+{
+  "info": {
+    "_postman_id": "8463003d-06a5-5aed-a065-c38b9b430cd7",
+    "name": "Hospital Scheduling — Tech Challenge Fase 3",
+    "description": "API GraphQL do scheduling-service, organizada por perfil. Rode as pastas em ordem (ou a coleção inteira no Runner): as primeiras guardam ids em variáveis da coleção que as seguintes usam. Todas as contas de exemplo usam a senha da variável `password` (senha123). Cada request tem testes que conferem o resultado esperado, inclusive os erros (FORBIDDEN, CONFLICT, BAD_REQUEST, NOT_FOUND).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "0. Saúde e login",
+      "description": "Health check sem login, 401 sem credenciais ou com senha errada, e quem é cada conta de exemplo. Guarda os ids da Mariana, do Lucas e da Dra. Helena para as próximas pastas.",
+      "item": [
+        {
+          "name": "Health do agendamento (sem login)",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/actuator/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "actuator",
+                "health"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('UP', () => pm.expect(pm.response.json().status).to.eql('UP'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sem login → 401",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "me"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Pede autenticação básica', () => pm.expect(pm.response.headers.get('WWW-Authenticate')).to.include('Basic'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Senha errada → 401",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "helena.becker",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "senha-errada",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "me"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Médica: helena.becker",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "helena.becker",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "me"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const me = pm.response.json();",
+                  "pm.test('Perfil DOCTOR ligado ao cadastro de médico', () => {",
+                  "    pm.expect(me.role).to.eql('DOCTOR');",
+                  "    pm.expect(me.doctorId).to.be.a('number');",
+                  "});",
+                  "pm.collectionVariables.set('helenaDoctorId', me.doctorId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Enfermeira: carla.muller",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "carla.muller",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "me"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Perfil NURSE', () => pm.expect(pm.response.json().role).to.eql('NURSE'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Paciente: mariana.klein",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "mariana.klein",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "me"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const me = pm.response.json();",
+                  "pm.test('Perfil PATIENT ligado ao cadastro de paciente', () => {",
+                  "    pm.expect(me.role).to.eql('PATIENT');",
+                  "    pm.expect(me.patientId).to.be.a('number');",
+                  "});",
+                  "pm.collectionVariables.set('marianaPatientId', me.patientId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Paciente: lucas.hoffmann (login sem diferenciar maiúsculas)",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "Lucas.Hoffmann",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "me"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const me = pm.response.json();",
+                  "pm.test('Login normalizado', () => pm.expect(me.username).to.eql('lucas.hoffmann'));",
+                  "pm.collectionVariables.set('lucasPatientId', me.patientId);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "1. Paciente (mariana.klein)",
+      "description": "O paciente vê só as próprias consultas, com os três filtros do histórico, e não agenda nada.",
+      "item": [
+        {
+          "name": "Minhas consultas (todas)",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "mariana.klein",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query Historico($patientId: ID, $filter: AppointmentFilter) {\n  patientAppointments(patientId: $patientId, filter: $filter) {\n    id scheduledAt status reason clinicalNotes patient { id name } doctor { id name crm }\n  }\n}\n",
+                "variables": "{\n  \"filter\": \"ALL\"\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Sem erros', () => pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined);",
+                  "const list = body.data.patientAppointments;",
+                  "pm.test('Só consultas da Mariana', () => {",
+                  "    pm.expect(list).to.not.be.empty;",
+                  "    list.forEach(a => pm.expect(a.patient.name).to.eql('Mariana Klein'));",
+                  "});",
+                  "pm.test('Em ordem de data', () => {",
+                  "    const dates = list.map(a => a.scheduledAt);",
+                  "    pm.expect(dates).to.eql([...dates].sort());",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Minhas consultas futuras",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "mariana.klein",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query Historico($patientId: ID, $filter: AppointmentFilter) {\n  patientAppointments(patientId: $patientId, filter: $filter) {\n    id scheduledAt status reason clinicalNotes patient { id name } doctor { id name crm }\n  }\n}\n",
+                "variables": "{\n  \"filter\": \"UPCOMING\"\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Sem erros', () => pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined);",
+                  "pm.test('Só agendadas', () => body.data.patientAppointments.forEach(a => pm.expect(a.status).to.eql('SCHEDULED')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Minhas consultas passadas",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "mariana.klein",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query Historico($patientId: ID, $filter: AppointmentFilter) {\n  patientAppointments(patientId: $patientId, filter: $filter) {\n    id scheduledAt status reason clinicalNotes patient { id name } doctor { id name crm }\n  }\n}\n",
+                "variables": "{\n  \"filter\": \"PAST\"\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Sem erros', () => pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined);",
+                  "pm.test('Inclui a consulta realizada, com anotações', () => {",
+                  "    const done = body.data.patientAppointments.find(a => a.status === 'COMPLETED');",
+                  "    pm.expect(done, 'consulta realizada do seed').to.exist;",
+                  "    pm.expect(done.clinicalNotes).to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Histórico de outro paciente → FORBIDDEN",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "mariana.klein",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query Historico($patientId: ID, $filter: AppointmentFilter) {\n  patientAppointments(patientId: $patientId, filter: $filter) {\n    id scheduledAt status reason clinicalNotes patient { id name } doctor { id name crm }\n  }\n}\n",
+                "variables": "{\n  \"patientId\": \"{{lucasPatientId}}\",\n  \"filter\": \"ALL\"\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 (erros do GraphQL vêm no corpo)', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Erro FORBIDDEN', () => {",
+                  "    pm.expect(body.errors, 'esperava erros').to.be.an('array').that.is.not.empty;",
+                  "    pm.expect(body.errors[0].extensions.classification).to.eql('FORBIDDEN');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Agendar consulta → FORBIDDEN",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "mariana.klein",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation Agendar($input: ScheduleAppointmentInput!) {\n  scheduleAppointment(input: $input) { id }\n}\n",
+                "variables": "{\n  \"input\": {\n    \"patientId\": \"{{marianaPatientId}}\",\n    \"doctorId\": \"{{helenaDoctorId}}\",\n    \"scheduledAt\": \"2030-01-10T10:00\"\n  }\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 (erros do GraphQL vêm no corpo)', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Erro FORBIDDEN', () => {",
+                  "    pm.expect(body.errors, 'esperava erros').to.be.an('array').that.is.not.empty;",
+                  "    pm.expect(body.errors[0].extensions.classification).to.eql('FORBIDDEN');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lista de pacientes → FORBIDDEN",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "mariana.klein",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query { patients { id name } }\n",
+                "variables": "{}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 (erros do GraphQL vêm no corpo)', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Erro FORBIDDEN', () => {",
+                  "    pm.expect(body.errors, 'esperava erros').to.be.an('array').that.is.not.empty;",
+                  "    pm.expect(body.errors[0].extensions.classification).to.eql('FORBIDDEN');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lista de médicos (todos podem ver)",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "mariana.klein",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query { doctors { id name crm specialty } }\n",
+                "variables": "{}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Sem erros', () => pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined);",
+                  "pm.test('Inclui os médicos de exemplo, com CRM do RS', () => {",
+                  "    const crms = body.data.doctors.map(d => d.crm);",
+                  "    pm.expect(crms).to.include.members(['123456/RS', '234567/RS']);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Enfermeira (carla.muller)",
+      "description": "A enfermeira agenda e remarca consultas e vê o histórico, mas não conclui consultas nem mexe nas anotações clínicas. O horário de cada consulta é sorteado no pre-request, para a coleção poder rodar várias vezes.",
+      "item": [
+        {
+          "name": "Lista de pacientes",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "carla.muller",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query { patients { id name email phone } }\n",
+                "variables": "{}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Sem erros', () => pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined);",
+                  "pm.test('Inclui os pacientes de exemplo', () => {",
+                  "    const names = body.data.patients.map(p => p.name);",
+                  "    pm.expect(names).to.include.members(['Mariana Klein', 'Lucas Hoffmann']);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lista de médicos (guarda o Dr. Rafael)",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "carla.muller",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query { doctors { id name crm } }\n",
+                "variables": "{}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Sem erros', () => pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined);",
+                  "const rafael = body.data.doctors.find(d => d.crm === '234567/RS');",
+                  "pm.test('Dr. Rafael encontrado', () => pm.expect(rafael).to.exist);",
+                  "pm.collectionVariables.set('rafaelDoctorId', rafael.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Histórico do Lucas",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "carla.muller",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query Historico($patientId: ID, $filter: AppointmentFilter) {\n  patientAppointments(patientId: $patientId, filter: $filter) {\n    id scheduledAt status reason clinicalNotes patient { id name } doctor { id name crm }\n  }\n}\n",
+                "variables": "{\n  \"patientId\": \"{{lucasPatientId}}\",\n  \"filter\": \"ALL\"\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Sem erros', () => pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined);",
+                  "pm.test('Consultas do Lucas', () => body.data.patientAppointments.forEach(a => pm.expect(a.patient.name).to.eql('Lucas Hoffmann')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Agendar consulta do Lucas com o Dr. Rafael",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "carla.muller",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation Agendar($input: ScheduleAppointmentInput!) {\n  scheduleAppointment(input: $input) {\n    id scheduledAt status reason clinicalNotes patient { id name } doctor { id name crm }\n  }\n}\n",
+                "variables": "{\n  \"input\": {\n    \"patientId\": \"{{lucasPatientId}}\",\n    \"doctorId\": \"{{rafaelDoctorId}}\",\n    \"scheduledAt\": \"{{slotAt}}\",\n    \"reason\": \"Dor lombar há duas semanas\"\n  }\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function slot(daysAhead, hour, minute) {",
+                  "    const d = new Date();",
+                  "    d.setUTCDate(d.getUTCDate() + daysAhead);",
+                  "    const p = n => String(n).padStart(2, '0');",
+                  "    return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}T${p(hour)}:${p(minute)}`;",
+                  "}",
+                  "const days = 60 + Math.floor(Math.random() * 600);",
+                  "const hour = 8 + Math.floor(Math.random() * 10);",
+                  "const minute = Math.random() < 0.5 ? 0 : 30;",
+                  "pm.collectionVariables.set('slotAt', slot(days, hour, minute));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Sem erros', () => pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined);",
+                  "const a = body.data.scheduleAppointment;",
+                  "pm.test('Consulta agendada no horário pedido', () => {",
+                  "    pm.expect(a.status).to.eql('SCHEDULED');",
+                  "    pm.expect(a.scheduledAt).to.eql(pm.collectionVariables.get('slotAt'));",
+                  "    pm.expect(a.patient.name).to.eql('Lucas Hoffmann');",
+                  "    pm.expect(a.doctor.crm).to.eql('234567/RS');",
+                  "});",
+                  "pm.collectionVariables.set('appointmentId', a.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mesmo médico no mesmo horário → CONFLICT",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "carla.muller",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation Agendar($input: ScheduleAppointmentInput!) {\n  scheduleAppointment(input: $input) {\n    id scheduledAt status reason clinicalNotes patient { id name } doctor { id name crm }\n  }\n}\n",
+                "variables": "{\n  \"input\": {\n    \"patientId\": \"{{marianaPatientId}}\",\n    \"doctorId\": \"{{rafaelDoctorId}}\",\n    \"scheduledAt\": \"{{slotAt}}\"\n  }\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 (erros do GraphQL vêm no corpo)', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Erro CONFLICT', () => {",
+                  "    pm.expect(body.errors, 'esperava erros').to.be.an('array').that.is.not.empty;",
+                  "    pm.expect(body.errors[0].extensions.classification).to.eql('CONFLICT');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Data no passado → BAD_REQUEST",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "carla.muller",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation Agendar($input: ScheduleAppointmentInput!) {\n  scheduleAppointment(input: $input) {\n    id scheduledAt status reason clinicalNotes patient { id name } doctor { id name crm }\n  }\n}\n",
+                "variables": "{\n  \"input\": {\n    \"patientId\": \"{{lucasPatientId}}\",\n    \"doctorId\": \"{{rafaelDoctorId}}\",\n    \"scheduledAt\": \"2020-03-10T10:00\"\n  }\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 (erros do GraphQL vêm no corpo)', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Erro BAD_REQUEST', () => {",
+                  "    pm.expect(body.errors, 'esperava erros').to.be.an('array').that.is.not.empty;",
+                  "    pm.expect(body.errors[0].extensions.classification).to.eql('BAD_REQUEST');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Data fora do formato → BAD_REQUEST",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "carla.muller",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation Agendar($input: ScheduleAppointmentInput!) {\n  scheduleAppointment(input: $input) {\n    id scheduledAt status reason clinicalNotes patient { id name } doctor { id name crm }\n  }\n}\n",
+                "variables": "{\n  \"input\": {\n    \"patientId\": \"{{lucasPatientId}}\",\n    \"doctorId\": \"{{rafaelDoctorId}}\",\n    \"scheduledAt\": \"10/03/2030 10h\"\n  }\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 (erros do GraphQL vêm no corpo)', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Erro BAD_REQUEST', () => {",
+                  "    pm.expect(body.errors, 'esperava erros').to.be.an('array').that.is.not.empty;",
+                  "    pm.expect(body.errors[0].extensions.classification).to.eql('BAD_REQUEST');",
+                  "});",
+                  "pm.test('Mensagem mostra o formato certo', () => pm.expect(body.errors[0].message).to.include('2026-12-10T14:30'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Médico inexistente → NOT_FOUND",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "carla.muller",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation Agendar($input: ScheduleAppointmentInput!) {\n  scheduleAppointment(input: $input) {\n    id scheduledAt status reason clinicalNotes patient { id name } doctor { id name crm }\n  }\n}\n",
+                "variables": "{\n  \"input\": {\n    \"patientId\": \"{{lucasPatientId}}\",\n    \"doctorId\": \"999999\",\n    \"scheduledAt\": \"2030-03-10T10:00\"\n  }\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 (erros do GraphQL vêm no corpo)', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Erro NOT_FOUND', () => {",
+                  "    pm.expect(body.errors, 'esperava erros').to.be.an('array').that.is.not.empty;",
+                  "    pm.expect(body.errors[0].extensions.classification).to.eql('NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Remarcar para o dia seguinte, mesmo horário",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "carla.muller",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation Remarcar($id: ID!, $input: RescheduleAppointmentInput!) {\n  rescheduleAppointment(id: $id, input: $input) { id scheduledAt status reason doctor { crm } }\n}\n",
+                "variables": "{\n  \"id\": \"{{appointmentId}}\",\n  \"input\": {\n    \"scheduledAt\": \"{{newSlotAt}}\"\n  }\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const current = pm.collectionVariables.get('slotAt');",
+                  "const d = new Date(current + ':00Z');",
+                  "d.setUTCDate(d.getUTCDate() + 1);",
+                  "pm.collectionVariables.set('newSlotAt', d.toISOString().substring(0, 16));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Sem erros', () => pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined);",
+                  "const a = body.data.rescheduleAppointment;",
+                  "pm.test('Nova data, mesmo médico e motivo', () => {",
+                  "    pm.expect(a.scheduledAt).to.eql(pm.collectionVariables.get('newSlotAt'));",
+                  "    pm.expect(a.doctor.crm).to.eql('234567/RS');",
+                  "    pm.expect(a.reason).to.eql('Dor lombar há duas semanas');",
+                  "    pm.expect(a.status).to.eql('SCHEDULED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Concluir consulta → FORBIDDEN (só médico)",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "carla.muller",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation Concluir($id: ID!, $notes: String!) {\n  completeAppointment(id: $id, clinicalNotes: $notes) { id status }\n}\n",
+                "variables": "{\n  \"id\": \"{{appointmentId}}\",\n  \"notes\": \"Tentativa da enfermeira\"\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 (erros do GraphQL vêm no corpo)', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Erro FORBIDDEN', () => {",
+                  "    pm.expect(body.errors, 'esperava erros').to.be.an('array').that.is.not.empty;",
+                  "    pm.expect(body.errors[0].extensions.classification).to.eql('FORBIDDEN');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Médica (helena.becker)",
+      "description": "A médica vê o histórico de qualquer paciente com as anotações clínicas, edita as anotações e cadastra pacientes e médicos já com login e senha.",
+      "item": [
+        {
+          "name": "Histórico da Mariana com anotações",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "helena.becker",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query Historico($patientId: ID, $filter: AppointmentFilter) {\n  patientAppointments(patientId: $patientId, filter: $filter) {\n    id scheduledAt status reason clinicalNotes patient { id name } doctor { id name crm }\n  }\n}\n",
+                "variables": "{\n  \"patientId\": \"{{marianaPatientId}}\",\n  \"filter\": \"ALL\"\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Sem erros', () => pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined);",
+                  "const done = body.data.patientAppointments.find(a => a.status === 'COMPLETED');",
+                  "pm.test('Consulta realizada com anotações', () => {",
+                  "    pm.expect(done).to.exist;",
+                  "    pm.expect(done.clinicalNotes).to.be.a('string').and.not.be.empty;",
+                  "});",
+                  "pm.collectionVariables.set('completedAppointmentId', done.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Editar as anotações da consulta realizada",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "helena.becker",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation EditarAnotacoes($id: ID!, $notes: String!) {\n  updateClinicalNotes(id: $id, clinicalNotes: $notes) { id status clinicalNotes }\n}\n",
+                "variables": "{\n  \"id\": \"{{completedAppointmentId}}\",\n  \"notes\": \"Eletrocardiograma sem alterações. Pressão 13 por 8. Teste ergométrico solicitado; retorno com o resultado.\"\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Sem erros', () => pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined);",
+                  "const a = body.data.updateClinicalNotes;",
+                  "pm.test('Anotações atualizadas', () => {",
+                  "    pm.expect(a.status).to.eql('COMPLETED');",
+                  "    pm.expect(a.clinicalNotes).to.include('retorno com o resultado');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Concluir consulta que ainda não aconteceu → BAD_REQUEST",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "helena.becker",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation Concluir($id: ID!, $notes: String!) {\n  completeAppointment(id: $id, clinicalNotes: $notes) { id status }\n}\n",
+                "variables": "{\n  \"id\": \"{{appointmentId}}\",\n  \"notes\": \"Anotações\"\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 (erros do GraphQL vêm no corpo)', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Erro BAD_REQUEST', () => {",
+                  "    pm.expect(body.errors, 'esperava erros').to.be.an('array').that.is.not.empty;",
+                  "    pm.expect(body.errors[0].extensions.classification).to.eql('BAD_REQUEST');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cadastrar paciente com login e senha",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "helena.becker",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation CadastrarPaciente($input: CreatePatientInput!) {\n  createPatient(input: $input) { id name email phone }\n}\n",
+                "variables": "{\n  \"input\": {\n    \"name\": \"Bruna Lenz\",\n    \"email\": \"{{newPatientEmail}}\",\n    \"phone\": \"(51) 99333-4455\",\n    \"username\": \"{{newPatientUsername}}\",\n    \"password\": \"senhaForte1\"\n  }\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const n = Date.now();",
+                  "pm.collectionVariables.set('newPatientUsername', 'bruna.lenz.' + n);",
+                  "pm.collectionVariables.set('newPatientEmail', 'bruna.lenz.' + n + '@email.com');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Sem erros', () => pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined);",
+                  "pm.test('Paciente cadastrada', () => pm.expect(body.data.createPatient.email).to.eql(pm.collectionVariables.get('newPatientEmail')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A paciente nova entra e vê o histórico vazio",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{newPatientUsername}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "senhaForte1",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query Historico($patientId: ID, $filter: AppointmentFilter) {\n  patientAppointments(patientId: $patientId, filter: $filter) {\n    id scheduledAt status reason clinicalNotes patient { id name } doctor { id name crm }\n  }\n}\n",
+                "variables": "{\n  \"filter\": \"ALL\"\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Sem erros', () => pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined);",
+                  "pm.test('Histórico vazio', () => pm.expect(body.data.patientAppointments).to.be.empty);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cadastrar paciente com o mesmo e-mail → CONFLICT",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "helena.becker",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation CadastrarPaciente($input: CreatePatientInput!) {\n  createPatient(input: $input) { id }\n}\n",
+                "variables": "{\n  \"input\": {\n    \"name\": \"Bruna Lenz\",\n    \"email\": \"{{newPatientEmail}}\",\n    \"username\": \"{{newPatientUsername}}.2\",\n    \"password\": \"senhaForte1\"\n  }\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 (erros do GraphQL vêm no corpo)', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Erro CONFLICT', () => {",
+                  "    pm.expect(body.errors, 'esperava erros').to.be.an('array').that.is.not.empty;",
+                  "    pm.expect(body.errors[0].extensions.classification).to.eql('CONFLICT');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cadastrar médico com CRM do RS",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "helena.becker",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation CadastrarMedico($input: CreateDoctorInput!) {\n  createDoctor(input: $input) { id name crm specialty }\n}\n",
+                "variables": "{\n  \"input\": {\n    \"name\": \"Dr. Gustavo Kunz\",\n    \"crm\": \"{{newCrm}}\",\n    \"specialty\": \"Ortopedia\",\n    \"username\": \"{{newDoctorUsername}}\",\n    \"password\": \"senhaForte1\"\n  }\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const number = String(1000000 + Math.floor(Math.random() * 8999999));",
+                  "pm.collectionVariables.set('newCrm', number + '/rs');",
+                  "pm.collectionVariables.set('newDoctorUsername', 'gustavo.kunz.' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Sem erros', () => pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined);",
+                  "pm.test('CRM padronizado com a UF em maiúsculas', () => pm.expect(body.data.createDoctor.crm).to.eql(pm.collectionVariables.get('newCrm').toUpperCase()));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cadastrar médico com o mesmo CRM → CONFLICT",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "helena.becker",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation CadastrarMedico($input: CreateDoctorInput!) {\n  createDoctor(input: $input) { id }\n}\n",
+                "variables": "{\n  \"input\": {\n    \"name\": \"Dr. Outro\",\n    \"crm\": \"{{newCrm}}\",\n    \"specialty\": \"Pediatria\",\n    \"username\": \"{{newDoctorUsername}}.2\",\n    \"password\": \"senhaForte1\"\n  }\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 (erros do GraphQL vêm no corpo)', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Erro CONFLICT', () => {",
+                  "    pm.expect(body.errors, 'esperava erros').to.be.an('array').that.is.not.empty;",
+                  "    pm.expect(body.errors[0].extensions.classification).to.eql('CONFLICT');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Cancelamento",
+      "description": "O paciente não cancela; a enfermeira cancela, e uma consulta cancelada não pode ser cancelada de novo. O cancelamento libera o horário e gera um e-mail ao paciente (veja em http://localhost:8025).",
+      "item": [
+        {
+          "name": "Paciente tenta cancelar → FORBIDDEN",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "lucas.hoffmann",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation Cancelar($id: ID!) {\n  cancelAppointment(id: $id) { id status }\n}\n",
+                "variables": "{\n  \"id\": \"{{appointmentId}}\"\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 (erros do GraphQL vêm no corpo)', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Erro FORBIDDEN', () => {",
+                  "    pm.expect(body.errors, 'esperava erros').to.be.an('array').that.is.not.empty;",
+                  "    pm.expect(body.errors[0].extensions.classification).to.eql('FORBIDDEN');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Enfermeira cancela a consulta",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "carla.muller",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation Cancelar($id: ID!) {\n  cancelAppointment(id: $id) { id status }\n}\n",
+                "variables": "{\n  \"id\": \"{{appointmentId}}\"\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Sem erros', () => pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined);",
+                  "pm.test('Cancelada', () => pm.expect(body.data.cancelAppointment.status).to.eql('CANCELLED'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cancelar de novo → BAD_REQUEST",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "carla.muller",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation Cancelar($id: ID!) {\n  cancelAppointment(id: $id) { id status }\n}\n",
+                "variables": "{\n  \"id\": \"{{appointmentId}}\"\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 (erros do GraphQL vêm no corpo)', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Erro BAD_REQUEST', () => {",
+                  "    pm.expect(body.errors, 'esperava erros').to.be.an('array').that.is.not.empty;",
+                  "    pm.expect(body.errors[0].extensions.classification).to.eql('BAD_REQUEST');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "O paciente vê a consulta cancelada no histórico",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "lucas.hoffmann",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query Consulta($id: ID!) {\n  appointment(id: $id) { id status patient { name } }\n}\n",
+                "variables": "{\n  \"id\": \"{{appointmentId}}\"\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Sem erros', () => pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined);",
+                  "pm.test('Status CANCELLED', () => pm.expect(body.data.appointment.status).to.eql('CANCELLED'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "helenaDoctorId",
+      "value": ""
+    },
+    {
+      "key": "rafaelDoctorId",
+      "value": ""
+    },
+    {
+      "key": "marianaPatientId",
+      "value": ""
+    },
+    {
+      "key": "lucasPatientId",
+      "value": ""
+    },
+    {
+      "key": "slotAt",
+      "value": ""
+    },
+    {
+      "key": "newSlotAt",
+      "value": ""
+    },
+    {
+      "key": "appointmentId",
+      "value": ""
+    },
+    {
+      "key": "completedAppointmentId",
+      "value": ""
+    },
+    {
+      "key": "newPatientUsername",
+      "value": ""
+    },
+    {
+      "key": "newPatientEmail",
+      "value": ""
+    },
+    {
+      "key": "newCrm",
+      "value": ""
+    },
+    {
+      "key": "newDoctorUsername",
+      "value": ""
+    }
+  ]
+}
