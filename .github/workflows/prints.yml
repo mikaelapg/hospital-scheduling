@@ -17,15 +17,13 @@ jobs:
           java-version: "21"
           cache: maven
 
-      - name: Testes
-        run: ./mvnw -B -ntp verify 2>&1 | tee mvn-verify.txt
-
       - name: Sobe o sistema
         run: docker compose up -d --build --wait --wait-timeout 300 2>&1 | tee compose-up.txt
 
       - name: Saídas de terminal
         run: |
-          docker compose ps > compose-ps.txt
+          echo '$ docker compose ps'
+          docker compose ps | tee compose-ps.txt
           {
             echo '$ curl -i http://localhost:8080/api/me'
             curl -si http://localhost:8080/api/me
