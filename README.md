@@ -1,5 +1,7 @@
 # Hospital Scheduling — Tech Challenge Fase 3
 
+[![CI](https://github.com/mikaelapg/hospital-scheduling/actions/workflows/ci.yml/badge.svg)](https://github.com/mikaelapg/hospital-scheduling/actions/workflows/ci.yml)
+
 Sistema de agendamento de consultas de um hospital, com histórico do paciente e lembretes automáticos por e-mail.
 Projeto da Fase 3 do Tech Challenge da Pós Tech em Arquitetura e Desenvolvimento Java (FIAP).
 
