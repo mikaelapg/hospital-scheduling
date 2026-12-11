@@ -58,13 +58,31 @@ jobs:
           sleep 75
           curl -fsS http://localhost:8025/api/v1/messages | jq -r '.messages[].Subject'
 
-      - name: Capturas de tela
-        working-directory: .github/prints
+      - name: Consultas GraphQL
+        run: node .github/prints/consultas.js "$(cat slot.txt)" | tee graphql.txt
+
+      - name: RabbitMQ e Mailpit
         run: |
-          npm init -y > /dev/null
-          npm install --no-audit --no-fund playwright@1.47.2
-          npx playwright install --with-deps chromium
-          node prints.js "$(cat ../../slot.txt)"
+          sleep 40
+          echo "===FIG 07-rabbitmq==="
+          echo '$ docker compose exec rabbitmq rabbitmqctl list_exchanges name type durable'
+          docker compose exec -T rabbitmq rabbitmqctl -q list_exchanges name type durable | grep -v '^amq\.\|^\s'
+          echo
+          echo '$ docker compose exec rabbitmq rabbitmqctl list_bindings source_name routing_key destination_name'
+          docker compose exec -T rabbitmq rabbitmqctl -q list_bindings source_name routing_key destination_name | grep -E '^source|hospital'
+          echo
+          echo '$ docker compose exec rabbitmq rabbitmqctl list_queues name durable arguments messages consumers'
+          docker compose exec -T rabbitmq rabbitmqctl -q list_queues name durable arguments messages consumers
+          echo "===FIM 07-rabbitmq==="
+          echo "===FIG 08-mailpit==="
+          echo '$ curl -s http://localhost:8025/api/v1/messages | jq ...'
+          curl -fsS http://localhost:8025/api/v1/messages \
+            | jq -r '.messages | reverse[] | [(.Created | sub("\\.[0-9]+";"") ), (.To[0].Address), .Subject] | @tsv' | column -t -s $'\t'
+          echo "===FIM 08-mailpit==="
+          ID=$(curl -fsS http://localhost:8025/api/v1/messages | jq -r '[.messages[] | select(.Subject | test("Lembrete"))][0].ID')
+          echo "===FIG 09-lembrete-html==="
+          curl -fsS "http://localhost:8025/api/v1/message/$ID" | jq -r '"<!-- De: \(.From.Address) | Para: \(.To[0].Address) | Assunto: \(.Subject) -->", (if .HTML != "" then .HTML else "<pre>" + .Text + "</pre>" end)'
+          echo "===FIM 09-lembrete-html==="
 
       - name: Logs dos contêineres
         if: always()
