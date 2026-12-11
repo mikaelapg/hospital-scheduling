@@ -1,0 +1,80 @@
+# Temporário: sobe o sistema e tira as capturas de tela do relatório técnico.
+name: Prints do relatório
+
+on:
+  push:
+    branches: [prints-relatorio]
+
+jobs:
+  prints:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Testes
+        run: ./mvnw -B -ntp verify 2>&1 | tee mvn-verify.txt
+
+      - name: Sobe o sistema
+        run: docker compose up -d --build --wait --wait-timeout 300 2>&1 | tee compose-up.txt
+
+      - name: Saídas de terminal
+        run: |
+          docker compose ps > compose-ps.txt
+          {
+            echo '$ curl -i http://localhost:8080/api/me'
+            curl -si http://localhost:8080/api/me
+            echo; echo
+            echo '$ curl -i -u helena.becker:senha-errada http://localhost:8080/api/me'
+            curl -si -u helena.becker:senha-errada http://localhost:8080/api/me
+          } > curl-401.txt
+          cat curl-401.txt
+
+      - name: Coleção do Postman (Newman)
+        run: |
+          npx --yes -p newman@6 -p newman-reporter-htmlextra newman run \
+            postman/hospital-scheduling.postman_collection.json -e postman/local.postman_environment.json \
+            -r cli,htmlextra --reporter-htmlextra-export newman-report.html \
+            --reporter-htmlextra-title "Hospital Scheduling — Tech Challenge Fase 3" 2>&1 | tee newman.txt
+
+      - name: Consulta daqui a 3 horas (gera o lembrete)
+        run: |
+          SLOT=$(TZ=America/Sao_Paulo date -d '+3 hours' +%Y-%m-%dT%H:00)
+          echo "$SLOT" > slot.txt
+          LUCAS=$(curl -fsS -u lucas.hoffmann:senha123 http://localhost:8080/api/me | jq -r .patientId)
+          RAFAEL=$(curl -fsS -u carla.muller:senha123 -H 'Content-Type: application/json' \
+            -d '{"query":"{ doctors { id crm } }"}' http://localhost:8080/graphql \
+            | jq -r '.data.doctors[] | select(.crm=="234567/RS") | .id')
+          jq -n --arg p "$LUCAS" --arg d "$RAFAEL" --arg s "$SLOT" \
+            '{query: "mutation($i: ScheduleAppointmentInput!) { scheduleAppointment(input: $i) { id scheduledAt } }",
+              variables: {i: {patientId: $p, doctorId: $d, scheduledAt: $s, reason: "Dor lombar forte"}}}' \
+            | curl -fsS -u carla.muller:senha123 -H 'Content-Type: application/json' -d @- http://localhost:8080/graphql
+          echo
+          sleep 75
+          curl -fsS http://localhost:8025/api/v1/messages | jq -r '.messages[].Subject'
+
+      - name: Capturas de tela
+        working-directory: .github/prints
+        run: |
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund playwright@1.47.2
+          npx playwright install --with-deps chromium
+          node prints.js "$(cat ../../slot.txt)"
+
+      - name: Logs dos contêineres
+        if: always()
+        run: docker compose logs > compose-logs.txt 2>&1 || true
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: prints
+          path: |
+            .github/prints/out/
+            *.txt
+            newman-report.html
